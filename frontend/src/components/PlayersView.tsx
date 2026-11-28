@@ -241,6 +241,11 @@ export function PlayersView({
 
   return (
     <section>
+      {error && (
+        <div role="alert" className="sticky top-3 z-30 mb-5 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-800 shadow-lg dark:border-rose-900 dark:bg-rose-950 dark:text-rose-200">
+          <span className="font-black">Could not load players: </span>{error}
+        </div>
+      )}
       <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-7">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div>
@@ -374,11 +379,6 @@ export function PlayersView({
         <p role="status" className="mt-4 text-sm text-slate-500">
           Checking for player updates. Showing saved results.
         </p>
-      )}
-      {error && (
-        <div role="alert" className="mt-5 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-200">
-          <span className="font-black">Could not load players: </span>{error}
-        </div>
       )}
 
       {isLoading && !playerPool && (

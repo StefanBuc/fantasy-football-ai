@@ -7,7 +7,51 @@ from app.services import NFL_data as nfl_data_module
 from app.services.NFL_data import (
     NFLData,
     WEEKLY_PLAYER_STATS_URL,
+    WEEKLY_ROSTERS_URL,
 )
+
+
+def test_weekly_rosters_skip_retired_library_schedule_call_and_preserve_names_ids_order_and_ages(monkeypatch):
+    from unittest.mock import Mock
+    legacy = Mock(side_effect=AssertionError("Retired roster wrapper must not run"))
+    monkeypatch.setattr(nfl_data_module.nfl, "import_weekly_rosters", legacy)
+    downloads = []
+    def roster_release(url):
+        downloads.append(url)
+        return pd.DataFrame([
+            {"season": 2026, "week": 12, "gsis_id": "burrow", "full_name": "Joe Burrow", "position": "QB",
+             "team": "CIN", "status": "ACT", "birth_date": "1996-12-10"},
+            {"season": 2026, "week": 12, "gsis_id": "cmc", "full_name": "Christian McCaffrey", "position": "RB",
+             "team": "SF", "status": "ACT", "birth_date": "1996-06-07"},
+        ])
+    monkeypatch.setattr(nfl_data_module.pd, "read_parquet", roster_release)
+    monkeypatch.setattr(nfl_data_module, "load_schedules", Mock(side_effect=AssertionError("Reuse the loaded schedule")))
+    data = NFLData([2026])
+    data.schedule = pd.DataFrame([{"season": 2026, "week": 12, "home_team": "CIN", "away_team": "BAL",
+                                  "gameday": "2026-11-29"}])
+    data.load_weekly_rosters()
+    roster = data.weekly_rosters
+    assert downloads == [WEEKLY_ROSTERS_URL.format(season=2026)]
+    assert roster.player_name.tolist() == ["Joe Burrow", "Christian McCaffrey"]
+    assert roster.player_id.tolist() == ["burrow", "cmc"]
+    assert roster.age.iloc[0] == round((pd.Timestamp("2026-11-29") - pd.Timestamp("1996-12-10")).days / 365.25, 3)
+    assert pd.isna(roster.age.iloc[1])  # No game date on bye; do not invent an age-at-game.
+    assert data.get_projection_roster(2026, 12)[0].player_id.tolist() == ["burrow", "cmc"]
+    legacy.assert_not_called()
+
+
+def test_weekly_roster_age_uses_maintained_schedule_if_not_preloaded(monkeypatch):
+    from unittest.mock import Mock
+    monkeypatch.setattr(nfl_data_module.pd, "read_parquet", lambda *_: pd.DataFrame([{
+        "season": 2026, "week": 12, "gsis_id": "qb", "full_name": "Joe Burrow", "team": "CIN",
+        "birth_date": "1996-12-10", "position": "QB", "status": "ACT"}]))
+    download = Mock(return_value=pd.DataFrame([{"season": 2026, "week": 12, "home_team": "CIN",
+                                               "away_team": "BAL", "gameday": "2026-11-29"}]))
+    monkeypatch.setattr(nfl_data_module, "load_schedules", download)
+    data = NFLData([2026])
+    data.load_weekly_rosters()
+    download.assert_called_once_with([2026])
+    assert pd.notna(data.weekly_rosters.age.iloc[0])
 
 
 def test_weekly_data_uses_new_nflverse_release_after_404(

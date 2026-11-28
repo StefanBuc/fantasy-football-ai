@@ -12,7 +12,6 @@ from uuid import uuid4
 # Load PyTorch before pandas-backed providers on native Windows.
 import torch
 from filelock import FileLock, Timeout
-import nfl_data_py as nfl
 import pytz
 
 from app.services.accuracy_jobs import nfl_season
@@ -20,6 +19,7 @@ from app.services.model_registry import runs_directory, atomic_json, manifest
 from app.services.prediction_history import game_times
 from app.services.retraining import latest_complete_week, chronological_plan, training_frames, train_position, stats_ready
 from app.services.performance import logger
+from app.services.nfl_schedule import load_schedules
 
 POSITIONS = ("QB", "RB", "WR", "TE", "K", "DST")
 
@@ -128,7 +128,7 @@ class RetrainingWorker:
             return
         try:
             season = nfl_season(now)
-            schedule = nfl.import_schedules([season])
+            schedule = load_schedules([season])
             week = latest_complete_week(schedule, season, now)
             if not force and week_still_settling(schedule, season, week, now):
                 state.update(state="waiting", note="Waiting for the latest week's games and published results to settle.",

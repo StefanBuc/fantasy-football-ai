@@ -155,6 +155,10 @@ export function TradeAnalyzerView({ league, connectionMode, selectedTeamId, week
   }
 
   return <div className="space-y-5">
+    {(rosterError || error?.key === key) && <div className="sticky top-3 z-30 space-y-2">
+      {rosterError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 shadow-lg">{rosterError} <button type="button" disabled={rostersLoading || loading} onClick={() => void loadRosters()} className="ml-2 font-bold underline disabled:opacity-50">Retry rosters</button></p>}
+      {error?.key === key && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 shadow-lg">{error.text}</p>}
+    </div>}
     <section className={panel}>
       <h1 className="text-2xl font-black">Trade analyzer</h1>
       <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">Compare a trade's effect on both teams' best starting lineups, positional needs, depth, and projected power rankings.</p>
@@ -170,7 +174,6 @@ export function TradeAnalyzerView({ league, connectionMode, selectedTeamId, week
         <button type="button" onClick={() => void loadRosters()} disabled={rostersLoading || loading} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold disabled:opacity-50">{rostersLoading ? 'Loading rosters...' : 'Reload rosters'}</button>
       </div>
       <p className="mt-3 text-xs text-slate-500">Choose the week when the trade would take effect. Future estimates use current health and roles; no recovery dates are predicted. Roster space and drops are left to managers.</p>
-      {rosterError && <p role="alert" className="mt-3 text-sm text-rose-700 dark:text-rose-300">{rosterError}</p>}
     </section>
 
     <div className="grid gap-5 lg:grid-cols-2">{(['a', 'b'] as const).map((side) => {
@@ -203,7 +206,6 @@ export function TradeAnalyzerView({ league, connectionMode, selectedTeamId, week
     <button type="button" disabled={loading || rostersLoading || !picksA.length || !picksB.length || selectedTeamId === teamB}
       onClick={() => void submit()} className="w-full rounded-xl bg-emerald-600 px-5 py-3 font-black text-white disabled:opacity-50">{loading ? 'Analyzing trade...' : 'Analyze trade'}</button>
     {loading && <p role="status" className="text-center text-sm text-slate-500">Comparing optimized lineups for Weeks {week}–{effectiveEnd}. The first analysis can take longer while future-week projections are built; later analyses reuse them.</p>}
-    {error?.key === key && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{error.text}</p>}
     {result && <TradeAnalysisResults data={result} />}
   </div>
 }

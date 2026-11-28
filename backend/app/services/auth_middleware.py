@@ -14,7 +14,10 @@ from app.services.account_store import accounts, AccountConfigurationError
 from app.services.performance import logger
 from app.services.request_limits import call_limited
 
-PUBLIC_PATHS = {"/api/auth/session", "/api/auth/login", "/api/health/", "/api/health/ready", "/api/public/performance"}
+PUBLIC_PATHS = {
+    "/api/auth/session", "/api/auth/login", "/api/health/", "/api/health/ready",
+    "/api/public/performance", "/api/public/preview",
+}
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 

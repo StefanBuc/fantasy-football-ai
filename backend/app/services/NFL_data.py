@@ -2,12 +2,17 @@ import nfl_data_py as nfl
 import numpy as np
 import pandas as pd
 from urllib.error import HTTPError
+from app.services.nfl_schedule import load_schedules
 
 
 WEEKLY_PLAYER_STATS_URL = (
     "https://github.com/nflverse/nflverse-data/"
     "releases/download/stats_player/"
     "stats_player_week_{season}.parquet"
+)
+WEEKLY_ROSTERS_URL = (
+    "https://github.com/nflverse/nflverse-data/"
+    "releases/download/weekly_rosters/roster_weekly_{season}.parquet"
 )
 
 class NFLData:
@@ -74,7 +79,7 @@ class NFLData:
     def load_schedule(self):
         print("Loading NFL schedule...")
 
-        self.schedule = nfl.import_schedules(
+        self.schedule = load_schedules(
             self.season
         )
 
@@ -83,9 +88,23 @@ class NFLData:
     def load_weekly_rosters(self):
         print("Loading weekly NFL rosters...")
 
-        self.weekly_rosters = (
-            nfl.import_weekly_rosters(self.season)
-        )
+        # nfl_data_py's wrapper fetches the retired habitatring schedule URL
+        # just to calculate ages. Read the same roster releases directly instead.
+        rosters = pd.concat([pd.read_parquet(WEEKLY_ROSTERS_URL.format(season=season))
+                             for season in self.season], ignore_index=True)
+        rosters = rosters.rename(columns={"gsis_id": "player_id", "full_name": "player_name"})
+        if "birth_date" in rosters:
+            rosters["birth_date"] = pd.to_datetime(rosters.birth_date, errors="coerce")
+            schedule = self.schedule if self.schedule is not None else load_schedules(self.season)
+            keys = ["season", "week"]
+            dates = pd.concat([
+                schedule[keys + ["gameday", "home_team"]].rename(columns={"home_team": "team"}),
+                schedule[keys + ["gameday", "away_team"]].rename(columns={"away_team": "team"}),
+            ], ignore_index=True)
+            game_dates = pd.to_datetime(rosters.merge(dates, on=keys + ["team"], how="left",
+                                                      validate="many_to_one", sort=False).gameday)
+            rosters["age"] = ((game_dates - rosters.birth_date).dt.days / 365.25).round(3)
+        self.weekly_rosters = rosters
 
         print("Weekly NFL rosters loaded!")
     

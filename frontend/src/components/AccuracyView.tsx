@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getAccuracy, syncAccuracy, getAutomationStatus } from '../lib/api'
 import type { AccuracyReport, AccuracyRosterCategory, ESPNLeague, AutomationStatus } from '../types/api'
-import { AccuracyAutomation } from './AccuracyAutomation'
+import { AccuracyAlerts, AccuracyAutomation } from './AccuracyAutomation'
 import { AccuracyInsights } from './AccuracyInsights'
 
 const positions = ['QB', 'RB', 'WR', 'TE', 'K', 'DST']
@@ -95,6 +95,10 @@ export function AccuracyView({ league }: { league: ESPNLeague }) {
 
   return (
     <div className="space-y-5">
+      <AccuracyAlerts error={error ?? null} status={loading ? null : loaded?.automation ?? null}
+        automationError={loading ? null : loaded?.automationError ?? null}
+        retryLabel={syncError ? 'Retry sync' : 'Retry history'} onRetry={syncError ? () => void sync() : refreshHistory}
+        disabled={loading || syncing} />
       <section className={panelClass}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -143,9 +147,8 @@ export function AccuracyView({ league }: { league: ESPNLeague }) {
         </p>}
       </section>
 
-      {!loading && <AccuracyAutomation status={loaded?.automation ?? null} error={loaded?.automationError ?? null} />}
+      {!loading && <AccuracyAutomation status={loaded?.automation ?? null} />}
 
-      {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{error} <button type="button" onClick={refreshHistory} className="ml-2 font-bold underline">Retry history</button></p>}
       {notice && <p role="status" className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">{notice}</p>}
       {loading && <p role="status" className="p-6 text-center text-sm text-slate-500">Loading saved history...</p>}
 

@@ -178,14 +178,14 @@ def test_accuracy_api_filter_pagination_and_trend(monkeypatch):
 
 
 def test_sync_does_not_download_for_empty_history(monkeypatch):
-    monkeypatch.setattr(actuals_module.nfl, "import_schedules", lambda *_: pytest.fail("Unexpected download"))
+    monkeypatch.setattr(actuals_module, "load_schedules", lambda *_: pytest.fail("Unexpected download"))
     assert TestClient(app).post("/api/accuracy/2026/sync").json()["updated_count"] == 0
 
 
 def test_sync_downloads_results_without_loading_projection_service(monkeypatch):
     record(monkeypatch)
     monkeypatch.setattr(actuals_module, "utc_now", lambda: KICKOFF + timedelta(days=1))
-    monkeypatch.setattr(actuals_module.nfl, "import_schedules", lambda *_: completed())
+    monkeypatch.setattr(actuals_module, "load_schedules", lambda *_: completed())
     monkeypatch.setattr(actuals_module.NFLData, "_load_weekly_player_data", lambda *_: weekly())
     monkeypatch.setattr(actuals_module, "load_special_teams_weekly", lambda *_: pytest.fail("Unneeded PBP download"))
     response = TestClient(app).post("/api/accuracy/2026/sync?league_id=123")
@@ -196,7 +196,7 @@ def test_sync_downloads_results_without_loading_projection_service(monkeypatch):
 
 def test_sync_failure_preserves_history_and_read_does_no_network(monkeypatch):
     record(monkeypatch)
-    monkeypatch.setattr(actuals_module.nfl, "import_schedules", lambda *_: (_ for _ in ()).throw(OSError("offline")))
+    monkeypatch.setattr(actuals_module, "load_schedules", lambda *_: (_ for _ in ()).throw(OSError("offline")))
     client = TestClient(app)
     assert client.post("/api/accuracy/2026/sync?league_id=123").status_code == 503
     assert client.get("/api/accuracy/2026?league_id=123").json()["summary"]["saved"] == 1

@@ -495,6 +495,18 @@ export function LeagueDashboard({
           onMyTeamChange={onMyTeamChange} onOpenMyTeam={() => changeView('team')} />}
         {activeView === 'team' && (
           <>
+        {error && (
+          <div role="alert" className="sticky top-3 z-30 mb-5 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-800 shadow-lg">
+            <span className="font-black">Could not load this week: </span>
+            {error}
+            {projection && <span> Showing previous results. Try Refresh projections again.</span>}
+            {!projection && (
+              <button type="button" disabled={isLoading}
+                onClick={() => void loadProjection(selectedTeamId, week)}
+                className="ml-3 font-bold underline">Retry</button>
+            )}
+          </div>
+        )}
         <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
           <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center gap-4">
@@ -569,19 +581,6 @@ export function LeagueDashboard({
             </p>
           )}
         </section>
-
-        {error && (
-          <div role="alert" className="mt-5 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-800">
-            <span className="font-black">Could not load this week: </span>
-            {error}
-            {projection && <span> Showing previous results. Try Refresh projections again.</span>}
-            {!projection && (
-              <button type="button" disabled={isLoading}
-                onClick={() => void loadProjection(selectedTeamId, week)}
-                className="ml-3 font-bold underline">Retry</button>
-            )}
-          </div>
-        )}
 
         {projection && (
           <>

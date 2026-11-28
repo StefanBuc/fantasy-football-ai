@@ -140,6 +140,8 @@ npm run dev
 
 Vite prints the local frontend URL when it starts. During development, the Vite proxy forwards API requests to the backend. For a separately hosted backend, copy `frontend/.env.example` to `frontend/.env` and set `VITE_API_BASE_URL`.
 
+Keep the backend running in its own terminal. `ECONNREFUSED 127.0.0.1:8000` in Vite means the API is stopped, still starting, or restarting after a code edit; check the Uvicorn terminal and `http://127.0.0.1:8000/api/health/`. Once startup completes, refresh the frontend. Homepage forecasts are prepared separately in the background; players absent from the active weekly roster remain unavailable.
+
 Useful frontend checks:
 
 ```powershell
@@ -149,7 +151,11 @@ npm run build
 
 ## Public site and sign-in
 
-With authentication enabled (the default), `/` is the public homepage. Visitors can explore features, labelled fictional player/lineup/trade examples, and model-performance tiles without connecting a league. `/login` opens owner sign-in, `/app` opens the protected league dashboard, and `/signup` explains that registration is closed. The disabled signup buttons do not create accounts. The existing owner account and saved leagues continue to work; signed-in visitors can return home and reopen their dashboard.
+The featured total adds the available player forecasts, even when another featured player is unavailable. A count identifies how many players are included; out, reserve, inactive, bye, and missing forecasts are excluded. Availability badges use the public weekly roster status, so reserve status is labelled **Reserve** without guessing an injury diagnosis. A genuinely missing forecast remains blank instead of being treated as a zero-point prediction.
+
+With authentication enabled (the default), `/` is the public homepage. Its featured player card shows saved weekly forecasts for Joe Burrow, Christian McCaffrey, and Davante Adams, including floor/ceiling, season/week, full-PPR scoring, and forecast timestamps. Separate interactive outlook, lineup, and trade examples use other real NFL players with clearly labelled illustrative scores and hypothetical rosters/availability. `/login` opens owner sign-in, `/app` opens the protected league dashboard, and `/signup` explains that registration is closed. The disabled signup buttons do not create accounts. The existing owner account and saved leagues continue to work; signed-in visitors can return home and reopen their dashboard.
+
+The anonymous `GET /api/public/preview` endpoint publishes only those three featured players from an NFL-wide snapshot. It never reads private league forecasts or runs inference on a visitor's request. The existing background worker prepares these forecasts every 30 minutes during the regular-season warmup window (starting seven days before opening kickoff), independently of connected leagues, when `FANTASY_AUTOMATION_ENABLED` and `FANTASY_PRECOMPUTE_ENABLED` are enabled. Forecasts and their public snapshot persist in the prediction-history volume. The kickoff lock preserves saved pregame points, ranges, and generation times after a game starts; missed pregame forecasts are never backfilled. Byes and missing forecasts show blanks, fallback estimates are labelled, and delayed updates are disclosed. This feed is cached for 60 seconds and the page checks every five minutes/when visible; it uses the existing models and adds no dependencies or external cron job.
 
 The anonymous `GET /api/public/performance` endpoint reads aggregate results for the current NFL season from saved NFL-wide predictions (`scope='weekly'`). It excludes all ESPN league records, player names, account details, and credentials. Tiles show mean absolute error, the percentage of graded forecasts within five points, the number graded, and the last result update. They disclose sample size, scoring, and model/fallback coverage. These are full-PPR projections with the app's kicker/D/ST scoring, rather than a particular league's scoring settings. If there are no graded NFL-wide results, the page shows a collecting state instead of invented accuracy figures.
 
@@ -465,6 +471,10 @@ Automatic results syncing starts from 8 a.m. Eastern the following day, and neve
 The **Automatic tracking** panel shows the last scheduler check, last successful capture and sync, projection warmup, counts, failures, and retry times. The Accuracy page refreshes its status and history every minute while open. Status reads never download NFL or ESPN data. The scheduler stops scheduling new jobs on shutdown; a running network/inference operation cannot always be interrupted immediately. Set `FANTASY_AUTOMATION_ENABLED=false` before starting the backend to disable automation while retaining manual capture and sync.
 
 ### Background projection warmup
+
+Weekly rosters are read directly from the nflverse weekly-roster releases. Their player IDs/names and game-day age calculations are preserved using the maintained schedule feed, avoiding the retired schedule URL hidden inside `nfl_data_py.import_weekly_rosters()` as well.
+
+Schedule downloads for projections, tracking, results sync, and retraining share the maintained HTTPS [nflverse games feed](https://github.com/nflverse/nfldata/blob/master/data/games.csv), with a 20-second download timeout. This replaces `nfl_data_py`'s retired schedule URL. Missing seasons or invalid feed columns cause a visible retry instead of being treated as an empty schedule. Dashboard errors appear above page content and remain visible while scrolling; the Accuracy banner also collects scheduler/job failures and their retry times. **Retry sync** retries the results download, while **Retry history** reloads saved history.
 
 After startup, and every 30 minutes while the backend runs, the same worker prepares the current ESPN week's projections for connected leagues in the active NFL season. It warms all fantasy-team rosters and the player pool (including up to 1,000 free agents) used by My team, Matchup, Players, and Optimized lineup. No browser, external cron service, or additional model is required. Reconnect a league once to register it; saved private leagues use their encrypted connection. Expired/deleted connections and old seasons are skipped. Warmup runs during the regular season, starting a week before opening kickoff; pregame captures and results sync take priority.
 

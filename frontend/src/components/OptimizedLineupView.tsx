@@ -65,6 +65,7 @@ export function OptimizedLineupView({ league, connectionMode, selectedTeamId, we
   }, [data, load])
 
   return <div className="space-y-5">
+    {error && <div role="alert" className="sticky top-3 z-30 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 shadow-lg">{error}<button type="button" onClick={() => void load()} className="ml-2 font-bold underline">Retry</button></div>}
     <section className={panel}>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div><h1 className="text-2xl font-black text-slate-950">Optimized lineup</h1>
@@ -89,7 +90,6 @@ export function OptimizedLineupView({ league, connectionMode, selectedTeamId, we
       {data && <p className="mt-3 text-xs text-slate-500">Checked {new Date(data.generated_at).toLocaleString()}. Recommendations do not change your ESPN roster.</p>}
     </section>
 
-    {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{error}<button type="button" onClick={() => void load()} className="ml-2 font-bold underline">Retry</button></div>}
     {loading && <p role="status" className={`${panel} text-center text-sm text-slate-500`}>Checking your lineup{includeFreeAgents ? ' and the available-player pool' : ''}...</p>}
     {data && <>
       <div className="grid gap-3 sm:grid-cols-3">

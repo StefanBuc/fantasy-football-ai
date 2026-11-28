@@ -5,7 +5,6 @@ from threading import Event, Thread
 from time import monotonic
 
 from filelock import Timeout
-import nfl_data_py as nfl
 
 from app.config.espn_config import get_local_espn_config, local_espn_api_enabled
 from app.config.security import auth_enabled
@@ -21,6 +20,8 @@ from app.services.projection_registry import projection_services
 from app.services.projection_slate import build_projection_requests
 from app.services.projection_types import PlayerProjectionRequest
 from app.services.performance import logger, timed_stage
+from app.services.public_preview import prepare_public_preview
+from app.services.nfl_schedule import load_schedules
 
 
 def capture_windows(schedule, season, now):
@@ -180,7 +181,7 @@ class AccuracyScheduler:
         previous = self.schedules.get(season)
         if previous is not None and now - previous[0] < timedelta(minutes=30):
             return previous[1]
-        schedule = nfl.import_schedules([season])
+        schedule = load_schedules([season])
         self.schedules[season] = (now, schedule)
         return schedule
 
@@ -234,7 +235,9 @@ class AccuracyScheduler:
                 schedule = self.schedule(season, now)
                 windows = capture_windows(schedule, season, now)
                 self.schedule_retry_at = None
-            except Exception:
+            except Exception as error:
+                logger.warning("NFL schedule download failed type=%s http_status=%s",
+                               type(error).__name__, getattr(error, "code", None))
                 self.schedule_retry_at = now + timedelta(minutes=15)
                 accuracy_jobs.heartbeat(now, "NFL schedule unavailable; checking again in 15 minutes.")
 
@@ -273,6 +276,13 @@ class AccuracyScheduler:
         # startup and every 30 minutes without waiting for a visitor to log in.
         week = precompute_week(schedule, season, self.clock())
         if precompute_enabled() and week is not None:
+            preview_key = (season, "weekly", week)
+            preview_job = accuracy_jobs.job(season, "weekly", "preview")
+            preview_startup = preview_key not in self.precomputed and (preview_job is None or preview_job["state"] != "error")
+            if not self.stopped.is_set() and (preview_startup or accuracy_jobs.due(season, "weekly", "preview", self.clock(), week)):
+                self.precomputed.add(preview_key)
+                self.execute(season, "weekly", "preview", lambda: prepare_public_preview(
+                    self.service(season), season, week, schedule, clock=self.clock), week)
             for target in targets:
                 if self.stopped.is_set():
                     return

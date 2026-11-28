@@ -258,7 +258,7 @@ def test_real_cpu_training_saves_loadable_candidate_and_never_overwrites_incumbe
 @pytest.fixture
 def worker(monkeypatch):
     monkeypatch.setenv("FANTASY_RETRAIN_ENABLED", "true")
-    monkeypatch.setattr(worker_module.nfl, "import_schedules", Mock(return_value=pd.DataFrame()))
+    monkeypatch.setattr(worker_module, "load_schedules", Mock(return_value=pd.DataFrame()))
     monkeypatch.setattr(worker_module, "latest_complete_week", lambda *_: 11)
     monkeypatch.setattr(worker_module, "training_frames", Mock(return_value={}))
     monkeypatch.setattr(worker_module, "stats_ready", Mock(return_value=True))
@@ -337,7 +337,7 @@ def test_tuesday_check_retries_until_monday_results_settle_instead_of_skipping_w
     worker.clock = lambda: clock[0]
     games = pd.DataFrame([dict(season=2026, week=12, game_type="REG", home_team="BUF", away_team="MIA",
         gameday="2026-11-30", gametime="20:15", home_score=20, away_score=10)])
-    monkeypatch.setattr(worker_module.nfl, "import_schedules", Mock(return_value=games))
+    monkeypatch.setattr(worker_module, "load_schedules", Mock(return_value=games))
     settled = datetime(2026, 12, 1, 9, 15, tzinfo=UTC)  # Eight hours after Monday kickoff.
     monkeypatch.setattr(worker_module, "latest_complete_week", lambda schedule, season, now: 11 if now < settled else 12)
     registry.atomic_json(registry.runs_directory() / "status.json", {

@@ -377,7 +377,49 @@ def warmup(engine, monkeypatch):
     operation = Mock(return_value={"team_count": 2, "player_count": 100, "saved_count": 100, "week": 10})
     monkeypatch.setattr(scheduler_module, "capture_league", Mock(return_value={"saved_count": 4}))
     monkeypatch.setattr(scheduler_module, "precompute_league", operation)
+    monkeypatch.setattr(scheduler_module, "prepare_public_preview", Mock(return_value={"saved_count": 3}))
     return operation
+
+
+def test_public_preview_prepares_without_any_connected_league_and_honors_persisted_cadence(engine, clock, monkeypatch):
+    monkeypatch.setenv("FANTASY_PRECOMPUTE_ENABLED", "true")
+    operation = Mock(return_value={"saved_count": 3})
+    monkeypatch.setattr(scheduler_module, "prepare_public_preview", operation)
+    clock[0] = KICKOFF - timedelta(days=2)
+    engine.run_once()
+    assert operation.call_count == 1
+    assert accuracy_jobs.job(2026, "weekly", "preview")["state"] == "success"
+    engine.run_once()
+    assert operation.call_count == 1
+    clock[0] += timedelta(minutes=30)
+    engine.run_once()
+    assert operation.call_count == 2
+    monkeypatch.setenv("FANTASY_PRECOMPUTE_ENABLED", "false")
+    clock[0] += timedelta(minutes=30)
+    engine.run_once()
+    assert operation.call_count == 2
+
+
+def test_restart_refreshes_public_snapshot_but_keeps_failed_preview_retry_backoff(engine, clock, monkeypatch):
+    monkeypatch.setenv("FANTASY_PRECOMPUTE_ENABLED", "true")
+    operation = Mock(return_value={"saved_count": 3})
+    monkeypatch.setattr(scheduler_module, "prepare_public_preview", operation)
+    clock[0] = KICKOFF - timedelta(days=2)
+    engine.run_once()
+    restarted = AccuracyScheduler(clock=lambda: clock[0])
+    monkeypatch.setattr(restarted, "schedule", engine.schedule)
+    monkeypatch.setattr(restarted, "service", engine.service)
+    restarted.run_once()
+    assert operation.call_count == 2
+    clock[0] += timedelta(minutes=30)
+    operation.side_effect = RuntimeError("Unavailable")
+    restarted.run_once()
+    assert operation.call_count == 3
+    another = AccuracyScheduler(clock=lambda: clock[0])
+    monkeypatch.setattr(another, "schedule", engine.schedule)
+    monkeypatch.setattr(another, "service", engine.service)
+    another.run_once()
+    assert operation.call_count == 3
 
 
 def test_warmup_runs_outside_capture_window_and_repeats_every_thirty_minutes(engine, clock, warmup):

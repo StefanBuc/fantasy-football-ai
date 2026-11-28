@@ -5,14 +5,16 @@ from datetime import date
 import sqlite3
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, computed_field
+from pydantic import BaseModel, ValidationError, computed_field
 
 from app.services.prediction_history import prediction_history, SCORING, utc_now
 from app.services.accuracy_jobs import nfl_season
 from app.services.result_cache import ResultCache
+from app.services.public_preview import PublicPreview, read_public_preview
 
 router = APIRouter(prefix="/api/public", tags=["public"])
 summary_cache = ResultCache(ttl_seconds=60, max_entries=8, name="public_performance")
+preview_cache = ResultCache(ttl_seconds=60, max_entries=4, name="public_preview")
 
 
 class PublicPerformance(BaseModel):
@@ -75,3 +77,12 @@ def public_performance(season: int | None = Query(default=None, ge=2020, le=date
         return summary_cache.get_or_create((str(prediction_history.path), target), lambda: read_public_performance(target))
     except (sqlite3.Error, OSError) as error:
         raise HTTPException(503, "Public model results are temporarily unavailable.") from error
+
+
+@router.get("/preview", response_model=PublicPreview)
+def public_preview():
+    season = nfl_season(utc_now())
+    try:
+        return preview_cache.get_or_create((str(prediction_history.path), season), lambda: read_public_preview(season))
+    except (sqlite3.Error, OSError, ValidationError) as error:
+        raise HTTPException(503, "Public forecasts are temporarily unavailable.") from error

@@ -353,6 +353,16 @@ export function MatchupView({
 
   return (
     <>
+      {(error || currentScoreboard?.error) && <div className="sticky top-3 z-30 mb-5 space-y-2">
+        {error && <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-800 shadow-lg">
+          {error}
+          {matchup && <span> Showing previous results.</span>}
+          <button type="button" disabled={isLoading} onClick={() => void loadMatchup(true)} className="ml-3 font-bold underline">Retry</button>
+        </div>}
+        {currentScoreboard?.error && <p role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-800 shadow-lg dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+          {currentScoreboard.error} {currentScoreboard.data ? 'Showing last received scores; they may be stale.' : 'League scores are unavailable.'}
+        </p>}
+      </div>}
       <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div>
@@ -416,16 +426,6 @@ export function MatchupView({
         )}
       </section>
 
-      {error && (
-        <div role="alert" className="mt-5 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-800">
-          {error}
-          {matchup && <span> Showing previous results.</span>}
-          <button type="button" disabled={isLoading}
-            onClick={() => void loadMatchup(true)}
-            className="ml-3 font-bold underline">Retry</button>
-        </div>
-      )}
-
       {isLoading && !matchup && (
         <div className="mt-5 rounded-2xl border border-slate-200 bg-white px-6 py-16 text-center">
           <div className="mx-auto size-8 animate-spin rounded-full border-4 border-slate-200 border-t-emerald-600" />
@@ -433,11 +433,6 @@ export function MatchupView({
         </div>
       )}
 
-      {currentScoreboard?.error && (
-        <p role="status" className="mt-4 text-sm text-amber-700 dark:text-amber-300">
-          {currentScoreboard.error} {currentScoreboard.data ? 'Showing last received scores; they may be stale.' : 'League scores are unavailable.'}
-        </p>
-      )}
           {scoreboardGames.length > 0 && (
             <section className="mt-5" aria-labelledby="league-scoreboard-heading">
               <div className="mb-3 flex items-end justify-between gap-4">

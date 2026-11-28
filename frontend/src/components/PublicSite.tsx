@@ -1,6 +1,7 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 import { navigate } from '../lib/navigation'
 import { getPublicPerformance, type PublicPerformance } from '../lib/publicPerformance'
+import { featuredPlayers, getPublicPreview, type PublicPreview } from '../lib/publicPreview'
 
 export function SiteLink({ href, children, className = '', ...rest }: {
   href: string; children: ReactNode; className?: string; 'aria-label'?: string
@@ -57,26 +58,79 @@ function Arrow() {
 }
 
 const samplePlayers = [
-  { name: 'Evan Brooks', position: 'QB', points: 20.4, floor: 12.1, ceiling: 29.7 },
-  { name: 'Jordan Ellis', position: 'RB', points: 14.8, floor: 7.2, ceiling: 24.1 },
-  { name: 'Miles Carter', position: 'WR', points: 14.2, floor: 5.4, ceiling: 25.9 },
+  { name: 'Josh Allen', position: 'QB', points: 20.4, floor: 12.1, ceiling: 29.7 },
+  { name: 'Bijan Robinson', position: 'RB', points: 14.8, floor: 7.2, ceiling: 24.1 },
+  { name: 'Justin Jefferson', position: 'WR', points: 14.2, floor: 5.4, ceiling: 25.9 },
 ]
 
-function HeroPreview() {
+const positionBadgeStyles: Record<string, string> = {
+  QB: 'border-violet-400/30 bg-violet-400/10 text-violet-300',
+  RB: 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300',
+  WR: 'border-sky-400/30 bg-sky-400/10 text-sky-300',
+  TE: 'border-amber-400/30 bg-amber-400/10 text-amber-300',
+  K: 'border-rose-400/30 bg-rose-400/10 text-rose-300',
+  'D/ST': 'border-slate-400/30 bg-slate-400/10 text-slate-300',
+}
+
+function PositionLabel({ position, className }: { position: string; className: string }) {
+  const label = position === 'DST' ? 'D/ST' : position
+  return <span className={`inline-flex shrink-0 items-center justify-center border font-black ${positionBadgeStyles[label] ?? positionBadgeStyles['D/ST']} ${className}`}>{label}</span>
+}
+
+function forecastTime(value?: string | null) {
+  const date = value ? new Date(value) : null
+  return date && Number.isFinite(date.getTime()) ? date.toLocaleString(undefined, {
+    month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+  }) : null
+}
+
+export function ForecastCard({ data, error = false, loading = false }: { data: PublicPreview | null; error?: boolean; loading?: boolean }) {
+  const players = data?.players ?? featuredPlayers
+  const excluded = (player: typeof players[number]) => player.status === 'bye' || (player.availability != null && player.availability !== 'active')
+  const included = players.filter((player) => !excluded(player) && player.status === 'available' && player.points != null)
+  const complete = included.length === players.length && players.length > 0
+  const total = included.length || (data?.week && players.every(excluded))
+    ? included.reduce((sum, player) => sum + (player.points ?? 0), 0).toFixed(1) : '—'
+  const availabilityLabel = { out: 'OUT', reserve: 'RESERVE', inactive: 'INACTIVE' }
   return <div className="relative mx-auto w-full max-w-lg lg:ml-auto">
     <div aria-hidden="true" className="absolute -inset-10 rounded-full bg-lime-300/[0.06] blur-3xl" />
     <div className="relative overflow-hidden rounded-2xl border border-white/15 bg-[#101b2b] shadow-[0_24px_90px_rgba(0,0,0,0.45)]">
-      <div className="flex items-center justify-between border-b border-white/10 px-5 py-4"><span className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Your lineup, in focus</span><span className="rounded-full border border-lime-300/20 bg-lime-300/10 px-2.5 py-1 text-[9px] font-bold tracking-wider text-lime-300">SAMPLE DATA</span></div>
-      <div className="flex items-end justify-between gap-4 px-5 py-6"><div><p className="text-xs text-slate-400">Example lineup snapshot</p><h2 className="mt-1 text-xl font-black text-white">Ready for the next call.</h2></div><div className="text-right"><p className="text-3xl font-black tabular-nums text-lime-300">49.4</p><p className="mt-1 text-[9px] font-bold uppercase tracking-wider text-slate-500">Projected points</p></div></div>
-      {samplePlayers.map((player) => <div key={player.name} className="flex items-center gap-4 border-t border-white/[0.06] px-5 py-4">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.03] text-xs font-black text-slate-400">{player.position}</span>
-        <div className="min-w-0 flex-1"><p className="text-sm font-extrabold text-white">{player.name}</p><p className="mt-1 text-[10px] text-slate-500">Illustrative player outlook</p></div>
-        <div className="text-right"><p className="text-[9px] font-bold text-slate-400">Ceiling {player.ceiling.toFixed(1)}</p><p className="my-0.5 text-xl font-black tabular-nums text-white">{player.points.toFixed(1)}</p><p className="text-[9px] font-bold text-slate-500">Floor {player.floor.toFixed(1)}</p></div>
+      <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-4"><span className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Players, in focus</span><span className="shrink-0 rounded-full border border-lime-300/20 bg-lime-300/10 px-2.5 py-1 text-[9px] font-bold tracking-wider text-lime-300">{included.length ? 'SAVED FORECASTS' : 'WEEKLY FORECASTS'}</span></div>
+      <div className="flex items-end justify-between gap-4 px-5 py-6"><div><p className="text-xs text-slate-400">{data?.week ? `${data.season} · Week ${data.week} · Full PPR` : 'Full PPR · Saved before kickoff'}</p><h2 className="mt-1 text-xl font-black text-white">Weekly player spotlight.</h2></div><div className="shrink-0 text-right"><p className="text-3xl font-black tabular-nums text-lime-300">{total}</p><p className="mt-1 text-[9px] font-bold uppercase tracking-wider text-slate-500">Featured total</p>{!complete && total !== '—' && <p className="mt-1 text-[9px] text-slate-400">{included.length} of {players.length} players included</p>}</div></div>
+      {players.map((player) => <div key={player.name} className="flex items-center gap-3 border-t border-white/[0.06] px-5 py-4">
+        <PositionLabel position={player.position} className="size-10 rounded-xl text-xs" />
+        <div className="min-w-0 flex-1"><p className="text-sm font-extrabold text-white">{player.name}</p>{player.availability && player.availability !== 'active' && <span className="mt-1 inline-block rounded border border-amber-300/20 bg-amber-300/10 px-1.5 py-0.5 text-[9px] font-black text-amber-300">{availabilityLabel[player.availability]}</span>}<p className="mt-1 text-[10px] text-slate-400">{player.status === 'bye' ? `${player.team} · Bye week` : player.opponent ? `${player.team} vs ${player.opponent}` : player.status === 'available' ? 'Saved pregame forecast' : 'No saved forecast'}</p>{player.availability && player.availability !== 'active' && <p className="mt-1 text-[9px] text-slate-400">Not on the active roster</p>}{forecastTime(player.generated_at) && <p className="mt-1 text-[9px] text-slate-500">Forecast {forecastTime(player.generated_at)}</p>}</div>
+        <div className="shrink-0 text-right">{excluded(player) ? <p className="text-[10px] font-bold text-slate-400">Excluded<br />from total</p> : <><p className="text-[9px] font-bold text-slate-400">Ceiling {player.ceiling?.toFixed(1) ?? '—'}</p><p className="my-0.5 text-xl font-black tabular-nums text-white">{player.points?.toFixed(1) ?? '—'}</p><p className="text-[9px] font-bold text-slate-500">Floor {player.floor?.toFixed(1) ?? '—'}</p>{player.method && player.method !== 'model' && <p className="mt-1 text-[9px] text-slate-500">Fallback estimate</p>}</>}</div>
       </div>)}
-      <p className="border-t border-white/10 bg-black/10 px-5 py-3 text-[10px] leading-5 text-slate-500">Fictional players and illustrative numbers. No live league data.</p>
+      <div aria-live="polite" className="border-t border-white/10 bg-black/10 px-5 py-3 text-[10px] leading-5 text-slate-500"><p>Real saved pregame forecasts. Estimates, not live fantasy scores.</p>{!complete && <p>Total includes available forecasts only. Out, reserve, inactive, bye, and missing forecasts are excluded.</p>}{loading ? <p>Loading saved forecasts…</p> : error ? <p>{data ? 'Showing saved forecasts; refresh is temporarily unavailable.' : 'Forecasts are temporarily unavailable.'}</p> : data?.stale && <p>Showing saved forecasts; background updates are delayed.</p>}{data?.checked_at && <p>Last checked {forecastTime(data.checked_at)} · Times shown in your local time.</p>}</div>
     </div>
     <div className="relative mx-5 -mt-1 flex items-center gap-3 rounded-b-xl border border-t-0 border-lime-300/20 bg-[#14231f] px-4 py-3"><span className="grid size-7 shrink-0 place-items-center rounded-full bg-lime-300/10 text-lime-300">↗</span><p className="text-xs font-semibold text-slate-300">See the range behind each projection.</p></div>
   </div>
+}
+
+function HeroPreview() {
+  const [data, setData] = useState<PublicPreview | null>(null)
+  const [error, setError] = useState(false)
+  const [loading, setLoading] = useState(true)
+  useEffect(() => {
+    let cancelled = false
+    let pending = false
+    async function update() {
+      if (pending || document.hidden) return
+      pending = true
+      try {
+        const next = await getPublicPreview()
+        if (!cancelled) { setData(next); setError(false) }
+      } catch { if (!cancelled) setError(true) }
+      finally { pending = false; if (!cancelled) setLoading(false) }
+    }
+    void update()
+    const timer = window.setInterval(() => { void update() }, 300_000)
+    const visible = () => { if (!document.hidden) void update() }
+    document.addEventListener('visibilitychange', visible)
+    return () => { cancelled = true; window.clearInterval(timer); document.removeEventListener('visibilitychange', visible) }
+  }, [])
+  return <ForecastCard data={data} error={error} loading={loading} />
 }
 
 const features = [
@@ -145,7 +199,7 @@ function InteractivePreview() {
   const player = samplePlayers[selected]
   return <section id="preview" className="mx-auto max-w-7xl scroll-mt-8 px-5 py-16 sm:px-8 sm:py-24">
     <div className="grid items-start gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
-      <div><p className="text-[10px] font-black uppercase tracking-[0.2em] text-lime-300">Take a look inside</p><h2 className="mt-4 text-3xl font-black leading-tight tracking-tight text-white sm:text-4xl">A little more clarity.<br />Every week.</h2><p className="mt-5 max-w-md text-sm leading-7 text-slate-400">Explore a few of the decisions the dashboard helps you make. Switch between a player outlook, a lineup recommendation, and a trade comparison.</p><p className="mt-5 rounded-xl border border-white/10 bg-white/[0.02] p-4 text-xs leading-6 text-slate-400"><span className="font-bold text-slate-200">Preview only.</span> These are fictional players and illustrative numbers. They are not current NFL projections or measured model performance.</p><SiteLink href="/login" className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-lime-300">Sign in to connect your league <Arrow /></SiteLink></div>
+      <div><p className="text-[10px] font-black uppercase tracking-[0.2em] text-lime-300">Take a look inside</p><h2 className="mt-4 text-3xl font-black leading-tight tracking-tight text-white sm:text-4xl">A little more clarity.<br />Every week.</h2><p className="mt-5 max-w-md text-sm leading-7 text-slate-400">Explore a few of the decisions the dashboard helps you make. Switch between a player outlook, a lineup recommendation, and a trade comparison.</p><p className="mt-5 rounded-xl border border-white/10 bg-white/[0.02] p-4 text-xs leading-6 text-slate-400"><span className="font-bold text-slate-200">Preview only.</span> These examples use real NFL players, illustrative numbers, and fictional roster scenarios. They are not current NFL projections or measured model performance.</p><SiteLink href="/login" className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-lime-300">Sign in to connect your league <Arrow /></SiteLink></div>
       <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#101b2b] shadow-2xl shadow-black/20">
         <div role="tablist" aria-label="Dashboard preview" className="flex border-b border-white/10 bg-black/10 px-2">
           {([['outlook', 'Player outlook'], ['lineup', 'Lineup decisions'], ['trade', 'Trade impact']] as const).map(([value, label]) => <button key={value} type="button" role="tab" id={`preview-tab-${value}`} aria-selected={tab === value} aria-controls={`preview-panel-${value}`} tabIndex={tab === value ? 0 : -1} onClick={() => setTab(value)} onKeyDown={(event) => {
@@ -161,16 +215,16 @@ function InteractivePreview() {
         <div role="tabpanel" id={`preview-panel-${tab}`} aria-labelledby={`preview-tab-${tab}`} className="p-5 sm:p-7">
           {tab === 'outlook' && <>
             <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-lg font-black text-white">The range behind the number</h3><span className="text-[9px] font-black tracking-wider text-slate-500">SAMPLE DATA</span></div>
-            <div className="mt-5 flex flex-wrap gap-2">{samplePlayers.map((item, index) => <button type="button" key={item.name} onClick={() => setSelected(index)} aria-pressed={selected === index} className={`rounded-lg border px-3 py-2 text-xs font-bold ${selected === index ? 'border-lime-300/30 bg-lime-300/10 text-lime-300' : 'border-white/10 text-slate-400'}`}>{item.position} · {item.name}</button>)}</div>
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-5 rounded-xl border border-white/10 bg-[#0c1522] p-6"><div><p className="text-xs text-slate-500">Example pregame outlook</p><p className="mt-2 text-xl font-black text-white">{player.name}</p><p className="mt-2 text-xs text-slate-400">{player.position} · illustrative scoring range</p></div><div className="text-right"><p className="text-xs font-semibold text-slate-400">Ceiling {player.ceiling.toFixed(1)}</p><p className="my-2 text-5xl font-black tabular-nums text-lime-300">{player.points.toFixed(1)}</p><p className="text-xs font-semibold text-slate-400">Floor {player.floor.toFixed(1)}</p></div></div>
+            <div className="mt-5 flex flex-wrap gap-2">{samplePlayers.map((item, index) => <button type="button" key={item.name} onClick={() => setSelected(index)} aria-pressed={selected === index} className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-bold ${selected === index ? 'border-lime-300/30 bg-lime-300/10 text-lime-300' : 'border-white/10 text-slate-400'}`}><PositionLabel position={item.position} className="rounded px-1 py-0.5 text-[9px]" />{item.name}</button>)}</div>
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-5 rounded-xl border border-white/10 bg-[#0c1522] p-6"><div><p className="text-xs text-slate-500">Example pregame outlook</p><p className="mt-2 text-xl font-black text-white">{player.name}</p><p className="mt-2 flex items-center gap-2 text-xs text-slate-400"><PositionLabel position={player.position} className="rounded px-1.5 py-0.5 text-[9px]" />Illustrative scoring range</p></div><div className="text-right"><p className="text-xs font-semibold text-slate-400">Ceiling {player.ceiling.toFixed(1)}</p><p className="my-2 text-5xl font-black tabular-nums text-lime-300">{player.points.toFixed(1)}</p><p className="text-xs font-semibold text-slate-400">Floor {player.floor.toFixed(1)}</p></div></div>
             <p className="mt-5 text-xs leading-6 text-slate-500">Before kickoff, the dashboard shows a projection and estimated range. During a game, ESPN fantasy points appear above the saved pregame forecast.</p>
           </>}
           {tab === 'lineup' && <>
             <h3 className="text-lg font-black text-white">Find a useful upgrade</h3><div className="mt-5 grid grid-cols-3 gap-2 rounded-xl border border-white/10 bg-[#0c1522] p-4 text-center"><div><p className="text-[10px] text-slate-500">Before</p><p className="mt-2 text-2xl font-black text-white">87.6</p></div><div><p className="text-[10px] text-slate-500">After</p><p className="mt-2 text-2xl font-black text-white">96.4</p></div><div><p className="text-[10px] text-slate-500">Projected gain</p><p className="mt-2 text-2xl font-black text-lime-300">+8.8</p></div></div>
-            <div className="mt-5 space-y-3"><p className="rounded-lg border border-lime-300/20 bg-lime-300/5 p-4 text-sm text-slate-300"><span className="mr-2 font-black text-lime-300">Add + start</span> Theo Reed <span className="text-xs text-lime-300">(Free agent)</span><span className="mt-1 block text-xs text-slate-500">RB · 14.8 projected points · FLEX</span></p><p className="rounded-lg border border-white/10 p-4 text-sm text-slate-300"><span className="mr-2 font-black text-slate-400">Bench</span> Jordan Ellis<span className="mt-1 block text-xs text-slate-500">RB · 6.0 projected points in this example</span></p></div><p className="mt-5 text-xs leading-6 text-slate-500">The manager reviews any pickup, waiver claim, or required drop. Recommendations do not submit changes to ESPN.</p>
+            <div className="mt-5 space-y-3"><p className="rounded-lg border border-lime-300/20 bg-lime-300/5 p-4 text-sm text-slate-300"><span className="mr-2 font-black text-lime-300">Add + start</span> Zach Charbonnet <span className="text-xs text-lime-300">(Free agent)</span><span className="mt-1 block text-xs text-slate-500"><PositionLabel position="RB" className="rounded px-1.5 py-0.5 text-[9px]" /> · 14.8 projected points · FLEX</span></p><p className="rounded-lg border border-white/10 p-4 text-sm text-slate-300"><span className="mr-2 font-black text-slate-400">Bench</span> Brian Robinson Jr.<span className="mt-1 block text-xs text-slate-500"><PositionLabel position="RB" className="rounded px-1.5 py-0.5 text-[9px]" /> · 6.0 projected points in this example</span></p></div><p className="mt-5 text-xs leading-6 text-slate-500">Player availability and scores are illustrative. The manager reviews any pickup, waiver claim, or required drop. Recommendations do not submit changes to ESPN.</p>
           </>}
           {tab === 'trade' && <>
-            <h3 className="text-lg font-black text-white">A trade can help both sides</h3><p className="mt-2 text-xs leading-6 text-slate-400">Compare the effect on each roster's best starting lineup.</p><div className="mt-5 grid gap-3 sm:grid-cols-2">{[['Ridge Runners', '438.0', '454.4', '+16.4'], ['Sunday Club', '404.0', '414.4', '+10.4']].map(([name, before, after, change]) => <div key={name} className="rounded-xl border border-white/10 bg-[#0c1522] p-5"><h4 className="text-sm font-extrabold text-white">{name}</h4><p className="mt-4 text-[10px] text-slate-500">Example four-week starter total</p><p className="mt-2 text-lg font-black tabular-nums text-slate-200">{before} → {after}</p><p className="mt-3 text-2xl font-black text-lime-300">{change} <span className="text-xs text-slate-500">pts</span></p></div>)}</div><p className="mt-5 rounded-lg border border-white/10 p-4 text-xs leading-6 text-slate-400">Team needs and bench depth explain the difference. The signed-in analyzer also shows the weekly breakdown and projected power-rank changes.</p>
+            <h3 className="text-lg font-black text-white">A trade can help both sides</h3><p className="mt-2 text-xs leading-6 text-slate-400">A hypothetical Derrick Henry for A.J. Brown trade, with illustrative scores.</p><div className="mt-5 grid gap-3 sm:grid-cols-2">{[['Ridge Runners', '438.0', '454.4', '+16.4', 'Derrick Henry', 'A.J. Brown'], ['Sunday Club', '404.0', '414.4', '+10.4', 'A.J. Brown', 'Derrick Henry']].map(([name, before, after, change, sends, receives]) => <div key={name} className="rounded-xl border border-white/10 bg-[#0c1522] p-5"><h4 className="text-sm font-extrabold text-white">{name}</h4><p className="mt-3 text-xs text-slate-400">Sends {sends}<br />Receives {receives}</p><p className="mt-4 text-[10px] text-slate-500">Example four-week starter total</p><p className="mt-2 text-lg font-black tabular-nums text-slate-200">{before} → {after}</p><p className="mt-3 text-2xl font-black text-lime-300">{change} <span className="text-xs text-slate-500">pts</span></p></div>)}</div><p className="mt-5 rounded-lg border border-white/10 p-4 text-xs leading-6 text-slate-400">Team needs and bench depth explain the difference. The signed-in analyzer also shows the weekly breakdown and projected power-rank changes.</p>
           </>}
         </div>
       </div>
@@ -187,7 +241,7 @@ export function PublicSite({ authenticated = false, page = '/' }: { authenticate
   return <div className="public-site min-h-screen overflow-x-clip bg-[#080e18] text-white"><PublicHeader authenticated={authenticated} />
     <main>
       <section className="relative overflow-hidden"><div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_75%_40%,rgba(190,242,100,0.07),transparent_50%)]" /><div className="relative mx-auto grid max-w-7xl items-center gap-14 px-5 py-16 sm:px-8 sm:py-24 lg:grid-cols-[1.1fr_0.9fr] lg:gap-16 lg:py-28">
-        <div><div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.15em] text-slate-300"><span className="size-1.5 rounded-full bg-lime-300" />Weekly fantasy, with context</div><h1 className="mt-7 text-5xl font-black leading-[1.04] tracking-[-0.045em] text-white sm:text-6xl xl:text-7xl">Your next move.<br /><span className="text-lime-300">Backed by data.</span></h1><p className="mt-6 max-w-xl text-base leading-8 text-slate-400">Bring projections, matchups, lineup decisions, and trade analysis into one clear view of your fantasy week.</p><div className="mt-8 flex flex-wrap gap-3"><SiteLink href="/#preview" className="inline-flex items-center gap-3 rounded-xl bg-lime-300 px-6 py-3.5 text-sm font-black text-[#101720] transition hover:bg-lime-200">Explore the preview <Arrow /></SiteLink><SiteLink href={authenticated ? '/app' : '/login'} className="inline-flex items-center gap-3 rounded-xl border border-white/15 bg-white/[0.02] px-6 py-3.5 text-sm font-bold text-white transition hover:bg-white/[0.06]">{authenticated ? 'Open your dashboard' : 'Sign in to your league'}</SiteLink></div><p className="mt-4 text-[11px] text-slate-500">Explore freely. New account registration is currently closed.</p><div className="mt-9 flex flex-wrap gap-2">{['QB', 'RB', 'WR', 'TE', 'K', 'D/ST'].map((position) => <span key={position} className="rounded-md border border-white/10 px-2.5 py-1 text-[10px] font-bold text-slate-500">{position}</span>)}</div></div>
+        <div><div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.15em] text-slate-300"><span className="size-1.5 rounded-full bg-lime-300" />Weekly fantasy, with context</div><h1 className="mt-7 text-5xl font-black leading-[1.04] tracking-[-0.045em] text-white sm:text-6xl xl:text-7xl">Your next move.<br /><span className="text-lime-300">Backed by data.</span></h1><p className="mt-6 max-w-xl text-base leading-8 text-slate-400">Bring projections, matchups, lineup decisions, and trade analysis into one clear view of your fantasy week.</p><div className="mt-8 flex flex-wrap gap-3"><SiteLink href="/#preview" className="inline-flex items-center gap-3 rounded-xl bg-lime-300 px-6 py-3.5 text-sm font-black text-[#101720] transition hover:bg-lime-200">Explore the preview <Arrow /></SiteLink><SiteLink href={authenticated ? '/app' : '/login'} className="inline-flex items-center gap-3 rounded-xl border border-white/15 bg-white/[0.02] px-6 py-3.5 text-sm font-bold text-white transition hover:bg-white/[0.06]">{authenticated ? 'Open your dashboard' : 'Sign in to your league'}</SiteLink></div><p className="mt-4 text-[11px] text-slate-500">Explore freely. New account registration is currently closed.</p><div className="mt-9 flex flex-wrap gap-2">{['QB', 'RB', 'WR', 'TE', 'K', 'D/ST'].map((position) => <PositionLabel key={position} position={position} className="rounded-md px-2.5 py-1 text-[10px]" />)}</div></div>
         <HeroPreview />
       </div></section>
       <PerformanceSection />

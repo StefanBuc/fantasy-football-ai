@@ -82,7 +82,7 @@ class AccuracyJobs:
             connection.execute("""UPDATE accuracy_jobs SET state='error',last_finished_at=?,
                 last_error=CASE WHEN kind='capture' THEN
                     'Capture was interrupted; it will retry if a game is still upcoming.'
-                    WHEN kind='precompute' THEN 'Cache warmup was interrupted; it will retry.' ELSE
+                    WHEN kind IN ('precompute','preview') THEN 'Cache warmup was interrupted; it will retry.' ELSE
                     'Results sync was interrupted; it will retry when eligible.' END,
                 next_run_at=? WHERE state='running'""", (now.isoformat(), now.isoformat()))
 
@@ -114,7 +114,7 @@ class AccuracyJobs:
                 (scope, season, kind, week, now.isoformat()))
 
     def finish(self, season, scope, kind, now, *, result=None, error=None):
-        interval = (RETRY_INTERVAL if error else PRECOMPUTE_INTERVAL if kind == "precompute"
+        interval = (RETRY_INTERVAL if error else PRECOMPUTE_INTERVAL if kind in {"precompute", "preview"}
                     else CAPTURE_INTERVAL if kind == "capture" else SYNC_INTERVAL)
         with self.connect() as connection:
             self.prepare(connection)

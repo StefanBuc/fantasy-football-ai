@@ -3,12 +3,12 @@
 from datetime import datetime, timedelta
 import math
 
-import nfl_data_py as nfl
 import pandas as pd
 
 from app.services.NFL_data import NFLData
 from app.services.prediction_history import game_times, normalize_team, utc_now
 from app.services.special_teams_data import load_special_teams_weekly
+from app.services.nfl_schedule import load_schedules
 
 
 def next_morning(kickoff):
@@ -80,7 +80,7 @@ def sync_actuals(history, season, scope, automatic=False):
     rows = history.rows(season, scope)
     if not rows:
         return {"updated_count": 0, "checked_count": 0}
-    schedule = nfl.import_schedules([season])
+    schedule = load_schedules([season])
     now = utc_now()
     eligible = []
     for week in {row["week"] for row in rows}:
