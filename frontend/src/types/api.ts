@@ -275,7 +275,8 @@ export type AccuracyQuery = {
   offset?: number
 }
 
-export type AccuracySyncResult = { updated_count: number; checked_count: number }
+type SyncCounts = { updated_count: number; checked_count: number }
+export type AccuracySyncResult = SyncCounts & { weekly?: SyncCounts; league?: SyncCounts }
 
 export type AutomationJob = {
   week: number | null

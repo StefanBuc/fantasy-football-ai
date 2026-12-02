@@ -15,7 +15,7 @@ from app.services.accuracy_jobs import (
     nfl_season,
 )
 from app.services.prediction_history import prediction_history, game_times, utc_now
-from app.services.prediction_actuals import sync_actuals, next_morning
+from app.services.prediction_actuals import SeasonResults, sync_actuals, next_morning
 from app.services.projection_registry import projection_services
 from app.services.projection_slate import build_projection_requests
 from app.services.projection_types import PlayerProjectionRequest
@@ -258,6 +258,7 @@ class AccuracyScheduler:
                     return capture_league(service, target, week, schedule, config)
                 self.execute(season, scope, "capture", capture, week)
 
+        result_sources = {}
         for group in accuracy_jobs.recent_groups(self.clock()):
             if self.stopped.is_set():
                 return
@@ -267,8 +268,10 @@ class AccuracyScheduler:
             if accuracy_jobs.due(group_season, scope, "sync", self.clock()):
                 # Same lock and durable status as the manual Sync results action.
                 try:
+                    if group_season not in result_sources:
+                        result_sources[group_season] = SeasonResults(group_season)
                     run_tracked_sync(group_season, scope, lambda: sync_actuals(
-                        prediction_history, group_season, scope, automatic=True))
+                        prediction_history, group_season, scope, automatic=True, source=result_sources[group_season]))
                 except Exception as error:
                     logger.warning("Automatic results sync failed type=%s", type(error).__name__)
 

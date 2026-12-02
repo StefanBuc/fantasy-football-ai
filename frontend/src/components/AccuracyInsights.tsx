@@ -53,7 +53,9 @@ export function AccuracyInsights({ report }: { report: AccuracyReport }) {
         <div className="mt-5 grid gap-3 sm:grid-cols-3">{[['AI average miss', espn.ai_mae], ['ESPN average miss', espn.espn_mae], ['AI error reduction', espn.mae_improvement]].map(([label, value]) => <div key={String(label)} className="rounded-xl border border-slate-200 p-4"><p className="text-xs font-bold text-slate-500">{label}</p><p className="mt-2 text-2xl font-black">{number(value as number | null)} pts</p></div>)}</div>
         <p className="mt-3 text-xs text-slate-500">Positive error reduction favors the AI; negative favors ESPN. Both average errors use exactly the same {espn.count} results.</p>
         <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm"><span><strong>{espn.ai_closer}</strong> AI closer</span><span><strong>{espn.espn_closer}</strong> ESPN closer</span><span><strong>{espn.ties}</strong> ties</span></div>
-      </> : <p className="mt-5 text-sm text-slate-500">Collecting paired forecasts. Average errors appear after game results are synced.</p>}
+      </> : <p className="mt-5 text-sm text-slate-500">{espn.pending
+        ? 'Collecting paired forecasts. Average errors appear after game results are synced.'
+        : 'No matching pregame ESPN observations for these filters. Comparisons need both forecasts for the same player and game.'}</p>}
       {comparisonPositions.length > 0 && <div className="mt-5 overflow-x-auto"><table className="w-full text-right text-xs">
         <thead className="text-slate-500"><tr><th className="pb-3 text-left">Position</th><th>Paired results</th><th>AI avg miss</th><th>ESPN avg miss</th></tr></thead>
         <tbody>{comparisonPositions.map((row) => <tr key={row.position} className="border-t border-slate-100">

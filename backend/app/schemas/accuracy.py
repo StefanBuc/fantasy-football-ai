@@ -139,6 +139,11 @@ class SyncResult(BaseModel):
     checked_count: int
 
 
+class CombinedSyncResult(SyncResult):
+    weekly: SyncResult
+    league: SyncResult
+
+
 class AutomationJob(BaseModel):
     week: int | None
     state: Literal["running", "success", "error"]

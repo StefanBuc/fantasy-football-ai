@@ -18,6 +18,7 @@ from app.services.accuracy_insights import insights, range_result, paired
 
 
 SCORING = "Full PPR for QB/RB/WR/TE; app K/DST scoring (not custom ESPN scoring)."
+BENCHMARK_GAME_FIELDS = ("week", "position", "player_id", "team", "opponent_team", "kickoff")
 
 
 def utc_now():
@@ -216,8 +217,42 @@ class PredictionHistory:
                     WHERE scope=? AND season=? AND week=? AND position=? AND player_id=?""",
                     (points, utc_now().isoformat(), *key))
 
+    def weekly_benchmarks(self, season, rows):
+        """Attach an archived, app-scored ESPN observation for the exact NFL player-game."""
+        # Only the standardized benchmark and its original timestamp cross scopes.
+        # The weekly AI forecast, published actual, and roster metadata stay independent.
+        with self.connect() as connection:
+            candidates = connection.execute("""SELECT e.week,e.position,e.player_id,e.team,e.opponent_team,e.kickoff,
+                       e.espn_predicted_points,e.espn_scoring,e.espn_recorded_at
+                FROM predictions e JOIN predictions w
+                  ON w.scope='weekly' AND w.season=e.season AND w.week=e.week
+                 AND w.position=e.position AND w.player_id=e.player_id AND w.team=e.team
+                 AND w.opponent_team=e.opponent_team AND w.kickoff=e.kickoff
+                WHERE e.season=? AND e.scope LIKE 'espn:%' AND e.espn_predicted_points IS NOT NULL
+                  AND e.player_id NOT LIKE 'TEAM:%'""", (season,))
+            latest = {}
+            for candidate in candidates:
+                observation = dict(candidate)
+                if not paired(observation):
+                    continue
+                key = tuple(observation[field] for field in BENCHMARK_GAME_FIELDS)
+                observed = datetime.fromisoformat(observation["espn_recorded_at"])
+                prior = latest.get(key)
+                if prior is None or observed > prior[0]:
+                    latest[key] = (observed, observation)
+                elif observed == prior[0] and prior[1] and prior[1]["espn_predicted_points"] != observation["espn_predicted_points"]:
+                    latest[key] = (observed, None)  # Conflicting observations at the same instant.
+
+        for row in rows:
+            match = latest.get(tuple(row[field] for field in BENCHMARK_GAME_FIELDS))
+            if match and match[1] and (not paired(row) or match[0] > datetime.fromisoformat(row["espn_recorded_at"])):
+                for field in ("espn_predicted_points", "espn_scoring", "espn_recorded_at"):
+                    row[field] = match[1][field]
+
     def report(self, season, scope, week=None, position=None, limit=100, offset=0, roster_category=None):
         rows = self.rows(season, scope)
+        if scope == "weekly" and rows:
+            self.weekly_benchmarks(season, rows)
         trend_rows = [row for row in rows if position is None or row["position"] == position]
         coverage_rows = [row for row in trend_rows if week is None or row["week"] == week]
         known = sum(row.get("roster_category") is not None for row in coverage_rows)

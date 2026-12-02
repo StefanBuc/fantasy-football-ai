@@ -232,9 +232,9 @@ export function getAccuracy(input: AccuracyQuery): Promise<AccuracyReport> {
   return sendJson<AccuracyReport>(`/api/accuracy/${input.season}?${params}`, undefined, 'GET')
 }
 
-export function syncAccuracy(season: number, leagueId?: number): Promise<AccuracySyncResult> {
+export function syncAccuracy(season: number, leagueId?: number, includeWeekly = false): Promise<AccuracySyncResult> {
   const query = leagueId === undefined ? '' : `?league_id=${leagueId}`
-  return postJson<AccuracySyncResult>(`/api/accuracy/${season}/sync${query}`, {})
+  return postJson<AccuracySyncResult>(`/api/accuracy/${season}/sync${query}${leagueId !== undefined && includeWeekly ? '&include_weekly=true' : ''}`, {})
 }
 
 export function getAutomationStatus(season: number, leagueId?: number): Promise<AutomationStatus> {

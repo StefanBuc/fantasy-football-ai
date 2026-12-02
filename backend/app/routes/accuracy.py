@@ -6,9 +6,9 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Path, Query
 from filelock import Timeout
 
-from app.schemas.accuracy import AccuracyPosition, AccuracyReport, SyncResult, AutomationStatus, AccuracyRosterCategory
+from app.schemas.accuracy import AccuracyPosition, AccuracyReport, SyncResult, CombinedSyncResult, AutomationStatus, AccuracyRosterCategory
 from app.services.prediction_history import prediction_history
-from app.services.prediction_actuals import sync_actuals
+from app.services.prediction_actuals import SeasonResults, sync_actuals
 from app.services.performance import logger
 from app.services.accuracy_jobs import accuracy_jobs, operation_lock, run_tracked_sync
 
@@ -37,16 +37,37 @@ def get_accuracy(season: Season, league_id: League = None,
         raise HTTPException(503, "Prediction history could not be opened. Check the backend data directory.") from error
 
 
-@router.post("/{season}/sync", response_model=SyncResult)
-def sync_results(season: Season, league_id: League = None):
+@router.post("/{season}/sync", response_model=CombinedSyncResult | SyncResult)
+def sync_results(season: Season, league_id: League = None, include_weekly: bool = False):
     if not sync_lock.acquire(blocking=False):
         raise HTTPException(409, "A results sync is already running. Try again when it finishes.")
     try:
         with operation_lock():
             scope = history_scope(league_id)
+            if include_weekly and league_id is not None:
+                source = SeasonResults(season)
+                results = {}
+                failed = []
+                for label, target in (("weekly", "weekly"), ("league", scope)):
+                    try:
+                        results[label] = run_tracked_sync(season, target, lambda: sync_actuals(
+                            prediction_history, season, target, source=source))
+                    except Exception as error:
+                        logger.warning("Manual %s results sync failed type=%s", label, type(error).__name__)
+                        failed.append("NFL-wide" if label == "weekly" else "league")
+                if failed:
+                    detail = f"Results sync failed for {' and '.join(failed)} history."
+                    if results:
+                        detail += " The other history synced successfully."
+                    raise HTTPException(503, detail + " Try again later.")
+                return CombinedSyncResult(**results, **{
+                    key: sum(result[key] for result in results.values()) for key in ("updated_count", "checked_count")
+                })
             return run_tracked_sync(season, scope, lambda: sync_actuals(prediction_history, season, scope))
     except Timeout as error:
         raise HTTPException(409, "An automatic capture or results sync is running. Try again when it finishes.") from error
+    except HTTPException:
+        raise
     except Exception as error:
         logger.warning("Prediction results sync failed: %s", error)
         raise HTTPException(503, "Results could not be synced. Saved predictions are preserved; try again later.") from error

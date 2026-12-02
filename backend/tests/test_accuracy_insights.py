@@ -210,6 +210,42 @@ def test_report_insights_follow_scope_week_position_and_ignore_pagination(monkey
     assert TestClient(app).get('/api/accuracy/2026?league_id=123&position=WR').json()['espn_comparison']['count'] == 0
 
 
+def test_weekly_report_pairs_archived_observations_without_copying_league_predictions(monkeypatch):
+    save(monkeypatch, scope='weekly', espn=None)
+    save(monkeypatch, scope='espn:123', espn=13)
+    observed = PREGAME + timedelta(minutes=15)
+    save(monkeypatch, scope='espn:456', now=observed, espn=12)
+    save(monkeypatch, player_id='league-only')
+    store = history.prediction_history
+    assert store.report(2026, 'weekly')['espn_comparison']['pending'] == 1
+    with store.connect() as db:
+        db.execute("UPDATE predictions SET actual_points=8 WHERE scope='weekly'")
+        db.execute("UPDATE predictions SET actual_points=6,predicted_points=17,roster_category='bench' WHERE scope LIKE 'espn:%'")
+    report = store.report(2026, 'weekly')
+    assert report['espn_comparison']['ai_mae'] == 2
+    assert report['espn_comparison']['espn_mae'] == 4
+    assert report['summary']['saved'] == 1
+    saved, = report['records']
+    assert saved['espn_recorded_at'] == observed.isoformat() and saved['roster_category'] is None
+    assert store.rows(2026, 'weekly')[0]['espn_predicted_points'] is None
+    assert store.report(2026, 'espn:123')['records'][0]['espn_predicted_points'] == 13
+
+
+@pytest.mark.parametrize('field,value', [
+    ('position','RB'), ('player_id','different'), ('week',11), ('season',2025),
+    ('team','DAL'), ('opponent_team','DAL'), ('kickoff',(KICKOFF+timedelta(hours=1)).isoformat()),
+    ('espn_recorded_at',KICKOFF.isoformat()), ('espn_scoring','custom'),
+])
+def test_weekly_report_requires_exact_game_and_valid_pregame_benchmark(monkeypatch, field, value):
+    save(monkeypatch, scope='weekly', espn=None)
+    save(monkeypatch, espn=0)
+    with history.prediction_history.connect() as db:
+        db.execute(f"UPDATE predictions SET {field}=? WHERE scope='espn:123'", (value,))
+    report = history.prediction_history.report(2026, 'weekly')
+    assert report['espn_comparison']['pending'] == 0
+    assert report['records'][0]['espn_predicted_points'] is None
+
+
 def test_migration_keeps_existing_scores_ranges_and_nulls_for_missing_old_forecasts(monkeypatch):
     save(monkeypatch,espn=None)
     with history.prediction_history.connect() as db:

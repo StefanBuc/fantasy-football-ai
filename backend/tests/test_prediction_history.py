@@ -269,6 +269,35 @@ def test_sync_failure_preserves_history_and_read_does_no_network(monkeypatch):
     assert client.get("/api/accuracy/2026?league_id=123").json()["summary"]["saved"] == 1
 
 
+def test_combined_sync_grades_both_histories_from_one_download(monkeypatch):
+    record(monkeypatch)
+    record(monkeypatch, scope="weekly")
+    monkeypatch.setattr(actuals_module, "utc_now", lambda: KICKOFF + timedelta(days=1))
+    loads = []
+    monkeypatch.setattr(actuals_module, "load_schedules", lambda *_: loads.append("schedule") or completed())
+    monkeypatch.setattr(actuals_module.NFLData, "_load_weekly_player_data", lambda *_: loads.append("players") or weekly())
+    response = TestClient(app).post("/api/accuracy/2026/sync?league_id=123&include_weekly=true")
+    assert response.status_code == 200
+    counts = {"checked_count": 1, "updated_count": 1}
+    assert response.json() == {"checked_count": 2, "updated_count": 2, "weekly": counts, "league": counts}
+    assert loads == ["schedule", "players"]
+    for scope in ["espn:123", "weekly"]:
+        assert prediction_history.report(2026, scope)["summary"]["scored"] == 1
+
+
+def test_combined_sync_attempts_both_when_one_fails(monkeypatch):
+    calls = []
+    def sync(history, season, scope, source):
+        calls.append(scope)
+        if scope == "weekly":
+            raise OSError("offline")
+        return {"checked_count": 1, "updated_count": 0}
+    monkeypatch.setattr(accuracy_route, "sync_actuals", sync)
+    response = TestClient(app).post("/api/accuracy/2026/sync?league_id=123&include_weekly=true")
+    assert response.status_code == 503 and "other history synced successfully" in response.json()["detail"]
+    assert calls == ["weekly", "espn:123"]
+
+
 def test_database_failure_is_visible_on_accuracy_page(monkeypatch):
     # A directory cannot be opened as a SQLite file.
     monkeypatch.setattr(prediction_history, "path", prediction_history.path.parent)

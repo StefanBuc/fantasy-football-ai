@@ -77,6 +77,8 @@ test('accuracy reads use GET with filters and sync uses POST for the selected le
   await syncAccuracy(2026, 123)
   assert.equal(fetch.mock.calls[1].arguments[0], '/api/accuracy/2026/sync?league_id=123')
   assert.equal(fetch.mock.calls[1].arguments[1].method, 'POST')
+  await syncAccuracy(2026, 123, true)
+  assert.equal(fetch.mock.calls[2].arguments[0], '/api/accuracy/2026/sync?league_id=123&include_weekly=true')
 })
 
 test('accuracy displays backend sync errors so saved data is not mistaken for empty history', async (t) => {

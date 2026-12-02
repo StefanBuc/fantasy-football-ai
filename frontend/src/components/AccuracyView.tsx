@@ -67,15 +67,15 @@ export function AccuracyView({ league }: { league: ESPNLeague }) {
     setSyncError(null)
     setNotice(null)
     try {
-      const result = await syncAccuracy(season, leagueId)
-      setNotice(result.checked_count
-        ? `Checked ${result.checked_count} predictions; ${result.updated_count} results added or corrected.`
-        : 'No published results to compare yet. Games need to be at least 12 hours past kickoff and have published scores and player stats.')
-      setReload((value) => value + 1)
+      const result = await syncAccuracy(season, league.league_id, true)
+      setNotice(result.weekly && result.league
+        ? `NFL-wide: ${result.weekly.checked_count} checked, ${result.weekly.updated_count} updated. This league: ${result.league.checked_count} checked, ${result.league.updated_count} updated.`
+        : `Checked ${result.checked_count} predictions. ${result.updated_count} results added or corrected.`)
     } catch (caught) {
       setSyncError(caught instanceof Error ? caught.message : 'Could not sync results.')
     } finally {
       setSyncing(false)
+      setReload((value) => value + 1)
     }
   }
 
@@ -107,7 +107,7 @@ export function AccuracyView({ league }: { league: ESPNLeague }) {
           </div>
           <div className="flex gap-2">
             <button type="button" disabled={loading || syncing} onClick={refreshHistory} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-bold disabled:opacity-50">Refresh history</button>
-            <button type="button" disabled={loading || syncing} onClick={sync} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{syncing ? 'Syncing results...' : 'Sync results'}</button>
+            <button type="button" disabled={loading || syncing} onClick={sync} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{syncing ? 'Syncing both histories…' : 'Sync both histories'}</button>
           </div>
         </div>
         <div className="mt-5 flex flex-wrap gap-3">

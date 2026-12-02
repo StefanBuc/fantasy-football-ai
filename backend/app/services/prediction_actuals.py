@@ -1,6 +1,7 @@
 """Reconcile saved forecasts with published stats, without loading inference data."""
 
 from datetime import datetime, timedelta
+from functools import cached_property
 import math
 
 import pandas as pd
@@ -84,11 +85,39 @@ def reconcile(history, season, scope, schedule, weekly, special, now=None, autom
     return {"updated_count": changed, "checked_count": len(results)}
 
 
-def sync_actuals(history, season, scope, automatic=False):
+class SeasonResults:
+    """One set of published results for all histories checked in a single run."""
+    def __init__(self, season):
+        self.season = season
+
+    @cached_property
+    def schedule(self):
+        return load_schedules([self.season])
+
+    @cached_property
+    def data(self):
+        return NFLData([self.season])
+
+    @cached_property
+    def weekly(self):
+        return self.data._load_weekly_player_data()
+
+    @cached_property
+    def special(self):
+        return load_special_teams_weekly([self.season])
+
+    @cached_property
+    def kicker_ids(self):
+        self.data.load_player_ids()
+        return kicker_name_ids(self.data.ids.rename(columns={"gsis_id": "player_id", "name": "player_name"}))
+
+
+def sync_actuals(history, season, scope, automatic=False, source=None):
     rows = history.rows(season, scope)
     if not rows:
         return {"updated_count": 0, "checked_count": 0}
-    schedule = load_schedules([season])
+    source = source or SeasonResults(season)
+    schedule = source.schedule
     now = utc_now()
     eligible = []
     for week in {row["week"] for row in rows}:
@@ -102,14 +131,11 @@ def sync_actuals(history, season, scope, automatic=False):
     if not eligible:
         return {"updated_count": 0, "checked_count": 0}
     positions = {row["position"] for row in eligible}
-    data = NFLData([season])
-    weekly = (data._load_weekly_player_data()
-              if positions & {"QB", "RB", "WR", "TE"} else pd.DataFrame())
-    special = load_special_teams_weekly([season]) if positions & {"K", "DST"} else {}
+    weekly = source.weekly if positions & {"QB", "RB", "WR", "TE"} else None
+    special = source.special if positions & {"K", "DST"} else {}
     kicker_ids = {}
     if any(row["position"] == "K" and row["player_id"].startswith("TEAM:") for row in eligible):
-        data.load_player_ids()
         # Historical identity matching does not require a surviving ESPN ID.
-        kicker_ids = kicker_name_ids(data.ids.rename(columns={"gsis_id": "player_id", "name": "player_name"}))
+        kicker_ids = source.kicker_ids
     return reconcile(history, season, scope, schedule, weekly, special, now=now, automatic=automatic,
                      kicker_ids=kicker_ids)
