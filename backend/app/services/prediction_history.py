@@ -12,7 +12,7 @@ import pandas as pd
 from app.config.model_config import SELECTED_PYTORCH_MODEL_VERSIONS
 from app.services.performance import logger
 from app.services.projection_ranges import estimate_range
-from app.services.espn_benchmark import ESPN_SCORING
+from app.services.espn_benchmark import SCORING_BY_POSITION
 from app.services.kicker_identity import normalize_kicker_name
 from app.services.accuracy_insights import insights, range_result, paired
 
@@ -131,8 +131,9 @@ class PredictionHistory:
                     bounds.update(floor_points=None, ceiling_points=None,
                                   range_note="Range unavailable for an availability-adjusted projection.")
                 espn_points = sample.get("espn_predicted_points")
-                has_espn = (sample.get("espn_scoring") == ESPN_SCORING and isinstance(espn_points, (int, float))
-                            and math.isfinite(espn_points) and position in {"QB", "RB", "WR", "TE"})
+                scoring = SCORING_BY_POSITION[position]
+                has_espn = (sample.get("espn_scoring") == scoring and isinstance(espn_points, (int, float))
+                            and math.isfinite(espn_points))
                 if has_espn:
                     # A cached AI generation may be older than the archived AI.
                     # Preserve that AI forecast but still capture a fresh ESPN observation.
@@ -140,7 +141,7 @@ class PredictionHistory:
                         WHERE scope=? AND season=? AND week=? AND position=? AND player_id=?
                             AND team=? AND opponent_team=? AND kickoff=? AND kickoff>?
                             AND actual_points IS NULL AND (espn_recorded_at IS NULL OR espn_recorded_at<=?)""",
-                        (float(espn_points), ESPN_SCORING, now.isoformat(), scope, season, week, position, str(player_id),
+                        (float(espn_points), scoring, now.isoformat(), scope, season, week, position, str(player_id),
                          team, opponent, kickoff.isoformat(), now.isoformat(), now.isoformat()))
                 category = sample.get("roster_category") if scope.startswith("espn:") else None
                 if category not in {"starter", "bench", "free_agent"}:
@@ -160,7 +161,7 @@ class PredictionHistory:
                     f"{position}_model_v{SELECTED_PYTORCH_MODEL_VERSIONS[position]}",
                     model_revision, generated_at.isoformat(), now.isoformat(), kickoff.isoformat(),
                     bounds["floor_points"], bounds["ceiling_points"], bounds["range_note"], bounds["range_revision"],
-                    float(espn_points) if has_espn else None, ESPN_SCORING if has_espn else None,
+                    float(espn_points) if has_espn else None, scoring if has_espn else None,
                     now.isoformat() if has_espn else None,
                     category, now.isoformat() if category is not None else None,
                 )

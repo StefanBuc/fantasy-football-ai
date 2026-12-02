@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getOptimizedLineup } from '../lib/api'
+import { lineupSwaps } from '../lib/lineupSwaps'
+import { RosterPosition, RosterTable, TeamAvatar } from './RosterLayout'
 import type { ESPNLeague, OptimizedLineupResponse, OptimizerPlayer } from '../types/api'
 import type { ConnectionMode } from './LeagueDashboard'
 
@@ -7,11 +9,68 @@ const weeks = Array.from({ length: 18 }, (_, index) => index + 1)
 const points = (value: number | null) => value === null ? '\u2014' : value.toFixed(1)
 const slotLabel = (value: string | null) => value === 'OP' ? 'Superflex' : value === 'RB/WR/TE' ? 'FLEX' : value ?? ''
 const panel = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm'
+const control = 'h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-bold focus:border-emerald-500'
+const signedPoints = (value: number) => (value > 0 ? '+' : '') + value.toFixed(1)
 
 export function OptimizedPlayerName({ player }: { player: OptimizerPlayer }) {
   return <span className="font-extrabold text-slate-950 dark:text-white">{player.player_name}
     {player.is_free_agent && <span className="ml-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">(Free agent)</span>}
   </span>
+}
+
+export function RecommendedChanges({ data }: { data: OptimizedLineupResponse }) {
+  const swaps = lineupSwaps(data)
+  return <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <div className="border-b border-slate-200 bg-slate-50/70 px-4 py-4 sm:px-6">
+      <h2 className="font-black">Recommended changes</h2>
+      {swaps.length > 0 && <p className="mt-1 text-xs text-slate-500">Projected points gained or lost in each starting slot.</p>}
+    </div>
+    {swaps.length === 0 ? <p className="p-5 text-sm text-slate-500">No changes recommended among players with available projections.</p> :
+      <ul>{swaps.map(({ slot, before, after, action, difference }) => {
+        const movedTo = before && data.changes.find((change) => change.action === 'move' && change.player.espn_id === before.espn_id)?.slot
+        return <li key={`${slot}:${before?.espn_id}:${after?.espn_id}`} className="flex items-center justify-between gap-4 border-t border-slate-100 px-4 py-4 first:border-0 sm:px-6">
+          <div className="min-w-0">
+            <p className="mb-1 text-xs font-black uppercase text-slate-500">{slotLabel(slot)}</p>
+            {after ? <p className="text-sm"><strong>{action === 'add' ? 'Add and start' : action === 'move' ? 'Move' : 'Start'}</strong>{' '}
+              <OptimizedPlayerName player={after} />{action === 'move' && ` from ${slotLabel(after.current_slot)}`}</p> :
+              <p className="text-sm font-bold">Leave slot empty</p>}
+            <p className="mt-1 text-xs text-slate-500">{before
+              ? movedTo ? `${before.player_name} moves to ${slotLabel(movedTo)}` : `Bench ${before.player_name}`
+              : 'Fill an empty slot'}{before?.is_on_bye ? ' · BYE' : before?.injury_status && before.availability !== 'healthy' ? ` · ${before.injury_status}` : ''}</p>
+          </div>
+          <div className="shrink-0 text-right tabular-nums">
+            <p className={`font-black ${difference === null || difference === 0 ? 'text-slate-500' : difference > 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}`}>
+              {difference === null ? 'Gain unknown' : `${signedPoints(difference)} pts`}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">{points(before ? before.predicted_points : 0)} → {points(after ? after.predicted_points : 0)}</p>
+          </div>
+        </li>
+      })}</ul>}
+  </section>
+}
+
+function OptimizerRow({ slot, player, status }: { slot: string; player: OptimizerPlayer | null; status: string }) {
+  const matchup = player?.is_on_bye ? 'BYE' : player?.opponent_team ? `vs ${player.opponent_team}` : '—'
+  return <div className="grid min-h-20 grid-cols-[50px_minmax(0,1fr)_62px] items-center gap-3 border-t border-slate-100 px-4 py-3 first:border-t-0 sm:grid-cols-[70px_minmax(0,1fr)_150px_90px_100px] sm:px-6">
+    <span className="text-xs font-black uppercase text-slate-500">{slotLabel(slot)}</span>
+    <div className="flex min-w-0 items-center gap-3">
+      {player && <RosterPosition position={player.position} />}
+      <div className="min-w-0 text-sm sm:text-base">
+        {player ? <><OptimizedPlayerName player={player} />
+          <p className="mt-1 text-xs text-slate-500"><span className="sm:hidden">{player.position} · </span>{player.team}
+            {player.availability !== 'healthy' && player.injury_status && ` · ${player.injury_status}`}
+            <span className="sm:hidden"> · {matchup}</span></p></> : <strong>Empty slot</strong>}
+        <p className="mt-1 text-xs font-bold text-slate-500 sm:hidden">{status}</p>
+      </div>
+    </div>
+    <span className="hidden text-sm font-semibold text-slate-600 sm:block">{matchup}</span>
+    <span className="hidden text-xs font-bold text-slate-500 sm:block">{status}</span>
+    <div className="text-right tabular-nums">
+      {player?.ceiling_points != null && <p className="text-[10px] font-bold text-slate-500">Ceiling {points(player.ceiling_points)}</p>}
+      <p className="text-xl font-black">{points(player?.predicted_points ?? null)}</p>
+      {player?.floor_points != null && <p className="text-[10px] font-bold text-slate-500">Floor {points(player.floor_points)}</p>}
+    </div>
+  </div>
 }
 
 type Props = { league: ESPNLeague; connectionMode: ConnectionMode; selectedTeamId: number; week: number;
@@ -25,6 +84,7 @@ export function OptimizedLineupView({ league, connectionMode, selectedTeamId, we
   const pending = useRef(false)
   const key = JSON.stringify([league.league_id, league.season, connectionMode, selectedTeamId, week, includeFreeAgents])
   const data = loaded?.key === key ? loaded.result : null
+  const team = league.teams.find((item) => item.team_id === selectedTeamId)
   const error = loaded?.key === key ? loaded.error : null
   const loading = loadingKey === key || loaded?.key !== key
 
@@ -66,20 +126,24 @@ export function OptimizedLineupView({ league, connectionMode, selectedTeamId, we
 
   return <div className="space-y-5">
     {error && <div role="alert" className="sticky top-3 z-30 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 shadow-lg">{error}<button type="button" onClick={() => void load()} className="ml-2 font-bold underline">Retry</button></div>}
-    <section className={panel}>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div><h1 className="text-2xl font-black text-slate-950">Optimized lineup</h1>
-          <p className="mt-2 max-w-2xl text-sm text-slate-500">Find your highest projected starting lineup for this week, with changes to review in ESPN.</p></div>
+    <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+      <div className="flex flex-wrap items-center justify-between gap-6">
+        <div className="flex items-center gap-4">
+          <TeamAvatar team={team} connectionMode={connectionMode} />
+          <div><p className="text-xs font-black uppercase tracking-wider text-emerald-700">{league.season} season · Week {week}</p>
+            <h1 className="mt-1 text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">Optimized lineup</h1>
+            <p className="mt-1 text-sm text-slate-500">{team?.team_name}</p></div>
+        </div>
         <div className="flex flex-wrap gap-3">
           <label className="grid gap-1 text-xs font-bold text-slate-500">Fantasy team
-            <select className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" value={selectedTeamId} onChange={(event) => onTeamChange(Number(event.target.value))}>
+            <select className={control} value={selectedTeamId} onChange={(event) => onTeamChange(Number(event.target.value))}>
               {league.teams.map((team) => <option key={team.team_id} value={team.team_id}>{team.team_name}</option>)}
             </select></label>
           <label className="grid gap-1 text-xs font-bold text-slate-500">Week
-            <select className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" value={week} onChange={(event) => onWeekChange(Number(event.target.value))}>
+            <select className={control} value={week} onChange={(event) => onWeekChange(Number(event.target.value))}>
               {weeks.map((value) => <option key={value} value={value}>Week {value}</option>)}
             </select></label>
-          <button type="button" disabled={loading} onClick={() => void load()} className="self-end rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{loading ? 'Optimizing...' : 'Optimize again'}</button>
+          <button type="button" disabled={loading} onClick={() => void load()} className="h-11 self-end rounded-xl bg-emerald-600 px-5 text-sm font-black text-white disabled:opacity-50">{loading ? 'Optimizing...' : 'Optimize again'}</button>
         </div>
       </div>
       <label className="mt-5 flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 p-4">
@@ -96,32 +160,18 @@ export function OptimizedLineupView({ league, connectionMode, selectedTeamId, we
         {([['Current projected points', data.current_points], ['Optimized projected points', data.optimized_points], ['Projected improvement', data.improvement]] as const).map(([label, value]) =>
           <div key={label} className={panel}><p className="text-xs font-bold text-slate-500">{label}</p><p className="mt-2 text-3xl font-black tabular-nums">{label === 'Projected improvement' && value !== null && value > 0 ? '+' : ''}{points(value)} <span className="text-sm font-bold text-slate-400">pts</span></p></div>)}
       </div>
-      <section className={panel}>
-        <h2 className="font-black">Recommended changes</h2>
-        {data.changes.length === 0 ? <p className="mt-3 text-sm text-slate-500">No lineup changes recommended among the eligible players with usable projections.</p> :
-          <ul className="mt-3 divide-y divide-slate-100">{data.changes.map((change) => <li key={`${change.action}:${change.player.espn_id}`} className="py-3">
-            <p className="text-sm"><span className="mr-2 font-black text-emerald-700 dark:text-emerald-300">{change.action === 'bench' ? 'Bench' : change.action === 'add' ? 'Add and start' : change.action === 'move' ? 'Move' : 'Start'}</span>
-              <OptimizedPlayerName player={change.player} />{change.slot && <span className="ml-2 font-bold text-slate-500">at {slotLabel(change.slot)}</span>}</p>
-            <p className="mt-1 text-xs text-slate-500">{change.reason}</p>
-          </li>)}</ul>}
-      </section>
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <h2 className="border-b border-slate-200 p-5 font-black">Recommended starting lineup</h2>
-        {data.lineup.map((entry, index) => <div key={`${entry.slot}:${index}`} className="grid grid-cols-[62px_minmax(0,1fr)_70px] items-center gap-3 border-b border-slate-100 px-5 py-4 last:border-0">
-          <span className="text-xs font-black text-slate-500">{slotLabel(entry.slot)}</span>
-          <div>{entry.player ? <>
-            <OptimizedPlayerName player={entry.player} />
-            <p className="mt-1 text-xs text-slate-500">{entry.player.position} · {entry.player.team ?? 'No NFL team'}{entry.player.opponent_team ? ` vs ${entry.player.opponent_team}` : ''}
-              {entry.player.availability !== 'healthy' && entry.player.injury_status ? ` · ${entry.player.injury_status}` : ''}</p>
-            <p className="mt-1 text-[10px] font-bold uppercase text-slate-400">{entry.locked ? 'Locked — game started or kickoff unknown' : entry.action === 'keep' ? 'Keep in lineup' : entry.action === 'add' ? 'Add, then start' : entry.action === 'move' ? `Move from ${slotLabel(entry.player.current_slot)}` : 'Start from bench'}</p>
-          </> : <p className="text-sm text-amber-700 dark:text-amber-300">No eligible player available</p>}</div>
-          <div className="text-right"><p className="text-xl font-black tabular-nums">{points(entry.player?.predicted_points ?? null)}</p><p className="text-[9px] uppercase text-slate-400">Projected</p></div>
-        </div>)}
-      </section>
-      <section className={panel}><h2 className="font-black">Recommended bench</h2>
-        {data.bench.length === 0 ? <p className="mt-3 text-sm text-slate-500">No bench players in this recommendation.</p> :
-          <ul className="mt-3 divide-y divide-slate-100">{data.bench.map((player) => <li key={player.espn_id} className="flex items-center justify-between gap-3 py-3"><div><OptimizedPlayerName player={player} /><p className="mt-1 text-xs text-slate-500">{player.position} · {player.team ?? 'No NFL team'}{player.is_on_bye ? ' · BYE' : ''}{player.injury_status && player.availability !== 'healthy' ? ` · ${player.injury_status}` : ''}</p></div><span className="font-bold tabular-nums">{points(player.predicted_points)}</span></li>)}</ul>}
-      </section>
+      <RecommendedChanges data={data} />
+      <RosterTable title="Recommended starting lineup" subtitle={`Starting slots for Week ${week}`}
+        count={data.lineup.filter((entry) => entry.player).length} scoreLabel="Projected pts">
+        {data.lineup.map((entry, index) => <OptimizerRow key={`${entry.slot}:${index}`} slot={entry.slot} player={entry.player}
+          status={entry.locked ? 'Locked' : entry.action === 'keep' ? 'Keep in lineup' : entry.action === 'add' ? 'Add and start' :
+            entry.action === 'move' ? `Move from ${slotLabel(entry.player?.current_slot ?? null)}` : entry.action === 'start' ? 'Start from bench' : 'No eligible player'} />)}
+      </RosterTable>
+      <RosterTable title="Recommended bench" subtitle="Rostered players outside the optimized starting lineup" count={data.bench.length} scoreLabel="Projected pts">
+        {data.bench.length ? data.bench.map((player) => <OptimizerRow key={player.espn_id} slot="BE" player={player}
+          status={data.changes.some((change) => change.action === 'bench' && change.player.espn_id === player.espn_id) ? 'Bench' : 'Keep on bench'} />)
+          : <p className="p-5 text-sm text-slate-500">No bench players in this recommendation.</p>}
+      </RosterTable>
       <section className={panel}><h2 className="text-sm font-black">Lineup notes</h2><ul className="mt-2 space-y-2 text-xs leading-5 text-slate-500">{data.notes.map((note) => <li key={note}>{note}</li>)}</ul></section>
     </>}
   </div>

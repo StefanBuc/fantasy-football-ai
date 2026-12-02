@@ -32,7 +32,7 @@ test('coverage and ESPN comparisons explain denominators, scoring, and forecast 
     espn_comparison:{...empty.espn_comparison,count:2,ai_mae:4,espn_mae:3,mae_improvement:-1,ai_closer:1,espn_closer:1},
   })
   for(const text of ['50.0%','2 inside / 4 graded','12.00 pts','80% coverage','-1.00 pts',
-    'same players, same scoring','exactly the same 2 results','custom-scoring league','K/DST are excluded',
+    'same players, same scoring','exactly the same 2 results','custom-scoring league','scoring rules for kickers and defenses',
     'Only ESPN forecasts observed before kickoff','rows on other pages'])assert.ok(markup.includes(text),text)
 })
 
@@ -40,19 +40,23 @@ test('older API responses can still display the existing accuracy page during de
   assert.equal(render({}), '')
 })
 
-test('pending kicker ranges stay visible and K/DST comparisons explain their exclusion',()=>{
+test('special teams show scored, pending and missing ESPN observations',()=>{
   const report={...empty,
     by_position:[{position:'K',saved:113,pending:113},{position:'DST',saved:114,pending:28}],
     range_coverage:{...empty.range_coverage,by_position:[
       {position:'K',count:0,inside:0,below:0,above:0,missing:0,coverage_pct:null},
       {position:'DST',count:84,inside:68,below:10,above:6,missing:0,coverage_pct:100*68/84},
     ]},
-    espn_comparison:{...empty.espn_comparison,count:1,ai_mae:3,espn_mae:4,mae_improvement:1},
+    espn_comparison:{...empty.espn_comparison,count:1,ai_mae:3,espn_mae:4,mae_improvement:1,by_position:[
+      {position:'K',count:0,pending:8}, {position:'DST',count:1,pending:0,ai_mae:2.5,espn_mae:3.75},
+    ]},
   }
   const markup=render(report)
-  for(const text of ['113 awaiting results','Awaiting results','D/ST','Not compared','matching scoring unavailable'])assert.ok(markup.includes(text),text)
+  for(const text of ['113 awaiting results','Awaiting results','D/ST','8 awaiting results','2.50','3.75'])assert.ok(markup.includes(text),text)
   assert.ok(!markup.includes('0.0%'))
-  const specialOnly=render({...report,espn_comparison:empty.espn_comparison})
-  assert.ok(specialOnly.includes('A matching ESPN comparison is not available'))
-  assert.ok(!specialOnly.includes('Collecting paired forecasts'))
+  const specialOnly=render({...report,espn_comparison:{...empty.espn_comparison,by_position:[
+    {position:'K',count:0,pending:0}, {position:'DST',count:0,pending:3},
+  ]}})
+  assert.ok(specialOnly.includes('No comparable pregame ESPN forecast saved'))
+  assert.ok(specialOnly.includes('3 awaiting results'))
 })

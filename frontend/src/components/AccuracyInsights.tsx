@@ -10,8 +10,8 @@ export function AccuracyInsights({ report }: { report: AccuracyReport }) {
   if (!range || !errors || !espn) return null
   const pendingFor = (position: string) => report.by_position?.find((row) => row.position === position)?.pending ?? 0
   const rangePositions = range.by_position.filter((row) => row.count || row.missing || pendingFor(row.position))
-  const specialPositions = report.by_position?.filter((row) => row.saved > 0 && ['K', 'DST'].includes(row.position)) ?? []
-  const onlySpecialTeams = specialPositions.length > 0 && !report.by_position?.some((row) => row.saved > 0 && !['K', 'DST'].includes(row.position))
+  const comparisonPositions = espn.by_position.filter((row) => row.count || row.pending ||
+    report.by_position?.some((position) => position.position === row.position && position.saved > 0))
   return <div className="space-y-5">
     <section className={panel} aria-label="Prediction error distribution">
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-black">How close were the predictions?</h2><span className="text-xs text-slate-500">{errors.count.toLocaleString()} graded forecasts</span></div>
@@ -48,13 +48,22 @@ export function AccuracyInsights({ report }: { report: AccuracyReport }) {
 
     <section className={panel} aria-label="AI versus ESPN comparison">
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-black">AI vs ESPN · same players, same scoring</h2><span className="text-xs text-slate-500">{espn.count} paired results · {espn.pending} awaiting results</span></div>
-      <p className="mt-2 text-xs leading-6 text-slate-500">ESPN's week-specific projected QB/RB/WR/TE stats are converted to full-PPR offense, then compared with the same published NFL results as the AI. These values may differ from ESPN's displayed points in a custom-scoring league. K/DST are excluded from this comparison because matching ESPN forecasts in the app's K/DST scoring are not available.</p>
+      <p className="mt-2 text-xs leading-6 text-slate-500">Both forecasts use full PPR for offense and the app’s scoring rules for kickers and defenses. ESPN’s weekly stats include field goal distances and projected defensive scoring ranges. Totals can differ from those in a custom-scoring league.</p>
       {espn.count ? <>
         <div className="mt-5 grid gap-3 sm:grid-cols-3">{[['AI average miss', espn.ai_mae], ['ESPN average miss', espn.espn_mae], ['AI error reduction', espn.mae_improvement]].map(([label, value]) => <div key={String(label)} className="rounded-xl border border-slate-200 p-4"><p className="text-xs font-bold text-slate-500">{label}</p><p className="mt-2 text-2xl font-black">{number(value as number | null)} pts</p></div>)}</div>
         <p className="mt-3 text-xs text-slate-500">Positive error reduction favors the AI; negative favors ESPN. Both average errors use exactly the same {espn.count} results.</p>
         <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm"><span><strong>{espn.ai_closer}</strong> AI closer</span><span><strong>{espn.espn_closer}</strong> ESPN closer</span><span><strong>{espn.ties}</strong> ties</span></div>
-        <div className="mt-5 overflow-x-auto"><table className="w-full text-right text-xs"><thead className="text-slate-500"><tr><th className="pb-3 text-left">Position</th><th>Paired results</th><th>AI avg miss</th><th>ESPN avg miss</th></tr></thead><tbody>{espn.by_position.filter((row) => row.count).map((row) => <tr key={row.position} className="border-t border-slate-100"><th className="py-3 text-left">{row.position}</th><td>{row.count}</td><td>{number(row.ai_mae)}</td><td>{number(row.espn_mae)}</td></tr>)}{specialPositions.map((row) => <tr key={row.position} className="border-t border-slate-100"><th className="py-3 text-left">{row.position === 'DST' ? 'D/ST' : row.position}</th><td colSpan={3} className="text-slate-500">Not compared · matching scoring unavailable</td></tr>)}</tbody></table></div>
-      </> : <p className="mt-5 text-sm text-slate-500">{onlySpecialTeams ? 'Kicker and defense accuracy is tracked above using the app’s K/DST scoring. A matching ESPN comparison is not available for these positions.' : 'Collecting paired forecasts. ESPN comparisons begin with newly captured pregame projections; older ESPN forecasts cannot be reconstructed fairly.'}</p>}
+      </> : <p className="mt-5 text-sm text-slate-500">Collecting paired forecasts. Average errors appear after game results are synced.</p>}
+      {comparisonPositions.length > 0 && <div className="mt-5 overflow-x-auto"><table className="w-full text-right text-xs">
+        <thead className="text-slate-500"><tr><th className="pb-3 text-left">Position</th><th>Paired results</th><th>AI avg miss</th><th>ESPN avg miss</th></tr></thead>
+        <tbody>{comparisonPositions.map((row) => <tr key={row.position} className="border-t border-slate-100">
+          <th className="py-3 text-left">{row.position === 'DST' ? 'D/ST' : row.position}
+            {row.pending > 0 && <span className="mt-1 block font-normal text-slate-500">{row.pending} awaiting results</span>}
+          </th>
+          {row.count || row.pending ? <><td>{row.count}</td><td>{number(row.ai_mae)}</td><td>{number(row.espn_mae)}</td></>
+            : <td colSpan={3} className="text-slate-500">No comparable pregame ESPN forecast saved</td>}
+        </tr>)}</tbody>
+      </table></div>}
       <p className="mt-4 text-xs leading-6 text-slate-500">Only ESPN forecasts observed before kickoff qualify. The comparison includes model and fallback estimates. A small sample does not establish which forecaster is consistently better.</p>
     </section>
   </div>

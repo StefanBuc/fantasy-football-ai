@@ -8,7 +8,7 @@ import pytest
 
 from main import app
 from app.services.accuracy_insights import insights, range_result
-from app.services.espn_benchmark import espn_benchmark, ESPN_SCORING
+from app.services.espn_benchmark import espn_benchmark, ESPN_SCORING, SCORING_BY_POSITION
 from app.services import prediction_history as history
 
 PREGAME = datetime(2026, 11, 8, 15, tzinfo=timezone.utc)
@@ -47,12 +47,51 @@ def test_unusable_or_actual_stats_do_not_invent_an_espn_forecast(stats):
     assert espn_benchmark(SimpleNamespace(position='QB',stats=stats,projected_points=20),10) == {}
 
 
-def test_espn_benchmark_excludes_special_teams_and_supports_string_week_keys():
+def test_espn_benchmark_rejects_offensive_stats_for_defense_and_supports_string_week_keys():
     player=SimpleNamespace(position='DST',stats={'10':{'projected_breakdown':{'rushingYards':10}}})
     assert espn_benchmark(player,10) == {}
     player.position='RB'
     assert espn_benchmark(player,10)['espn_predicted_points'] == 1
     assert espn_benchmark(None,10) == {}
+
+
+KICKING = {
+    'madeFieldGoalsFromUnder40': 1, 'madeFieldGoalsFrom40To49': .5,
+    '198': .25, 'madeFieldGoalsFrom50Plus': .35, 'missedFieldGoals': .2, 'madeExtraPoints': 2,
+}
+DEFENSE = {
+    'defensiveSacks': 2, 'defensiveInterceptions': 1, 'defensiveFumbles': .5,
+    'defensiveBlockedKicks': .1, 'defensiveSafeties': .1, 'defensivePlusSpecialTeamsTouchdowns': .2,
+    'defensive0PointsAllowed': .4, 'defensive35To45PointsAllowed': .6,
+    'defensive200To299YardsAllowed': .5, 'defensive400To449YardsAllowed': .5,
+}
+
+
+def weekly_benchmark(position, stats):
+    return espn_benchmark(SimpleNamespace(position=position, stats={
+        10: {'projected_breakdown': stats, 'projected_points': 999, 'points': 99},
+    }), 10)
+
+
+def test_kicker_uses_exclusive_distance_bands_and_ignores_league_bonuses():
+    expected = 3 + 2 + 1.25 + .6 - .2 + 2
+    result = weekly_benchmark('K', KICKING)
+    assert result['espn_predicted_points'] == pytest.approx(expected)
+    stats = {k: v for k, v in KICKING.items() if k != '198'}
+    assert weekly_benchmark('K', dict(stats, madeFieldGoalsFrom60Plus=.1))['espn_predicted_points'] == pytest.approx(expected)
+    assert weekly_benchmark('K', stats) == {}  # 50+ alone cannot distinguish five points from six
+    assert weekly_benchmark('K', dict(KICKING, madeFieldGoalsFrom60Plus=.4)) == {}
+    assert weekly_benchmark('K', dict.fromkeys(KICKING, 0))['espn_predicted_points'] == 0
+
+
+def test_dst_weights_projected_distributions_and_counts_return_touchdowns_once():
+    stats = dict(DEFENSE, defensivePointsAllowed=21, defensiveYardsAllowed=350, interceptionReturnTouchdowns=.15)
+    expected = 2 + 2 + 1 + .2 + .2 + 1.2 + (.4 * 5 - .6 * 3) + (.5 * 2 - .5 * 3)
+    assert weekly_benchmark('D/ST', stats)['espn_predicted_points'] == pytest.approx(expected)
+    for missing in ['defensiveFumbles', 'defensive35To45PointsAllowed', 'defensive200To299YardsAllowed']:
+        assert weekly_benchmark('DST', {k: v for k, v in stats.items() if k != missing}) == {}
+    for value in [float('nan'), -.1, 1.25, True]:
+        assert weekly_benchmark('DST', dict(stats, defensive0PointsAllowed=value)) == {}
 
 
 def test_range_coverage_includes_boundaries_and_excludes_missing_invalid_and_pending():
@@ -101,14 +140,29 @@ def test_empty_statistics_stay_unavailable_instead_of_claiming_zero_error():
     assert result['espn_comparison']['ai_mae'] is None
 
 
-def save(monkeypatch,*,now=PREGAME,espn=13,player_id='qb',scope='espn:123',week=10,generated_at=None):
+def save(monkeypatch,*,now=PREGAME,espn=13,player_id='qb',scope='espn:123',week=10,generated_at=None,position='QB'):
     monkeypatch.setattr(history,'utc_now',lambda:now)
     games=pd.DataFrame([{'season':2026,'week':week,'home_team':'BUF','away_team':'MIA',
         'game_type':'REG','gameday':'2026-11-08','gametime':'13:00'}])
-    sample={'player_id':player_id,'player_name':'Test QB','position':'QB','team':'BUF',
-            'opponent_team':'MIA','predicted_points':10,'espn_predicted_points':espn,'espn_scoring':ESPN_SCORING}
+    sample={'player_id':player_id,'player_name':'Test player','position':position,'team':'BUF',
+            'opponent_team':'MIA','predicted_points':10,'espn_predicted_points':espn,'espn_scoring':SCORING_BY_POSITION[position]}
     return history.prediction_history.record(season=2026,week=week,samples=[sample],schedule=games,
         generated_at=generated_at or now,scope=scope,model_revision='test')
+
+
+@pytest.mark.parametrize('position,stats', [('K', KICKING), ('DST', DEFENSE)])
+def test_special_teams_pairs_survive_kickoff_and_grade_in_filtered_report(monkeypatch, position, stats):
+    points = weekly_benchmark(position, stats)['espn_predicted_points']
+    save(monkeypatch, position=position, player_id='BUF', espn=points)
+    save(monkeypatch, position=position, player_id='BUF', espn=999, now=KICKOFF)
+    report = lambda: TestClient(app).get(f'/api/accuracy/2026?league_id=123&position={position}').json()
+    assert report()['espn_comparison']['pending'] == 1
+    with history.prediction_history.connect() as db:
+        db.execute('UPDATE predictions SET actual_points=8')
+    result = report()
+    assert result['espn_comparison']['count'] == 1
+    assert result['espn_comparison']['espn_mae'] == pytest.approx(abs(points - 8))
+    assert result['records'][0]['espn_predicted_points'] == points
 
 
 def test_espn_forecasts_freeze_at_kickoff_and_cannot_be_added_retrospectively(monkeypatch):

@@ -1,3 +1,4 @@
+from bisect import bisect_left, bisect_right
 from collections.abc import Iterable
 
 import nfl_data_py as nfl
@@ -64,52 +65,21 @@ def score_kicker_week(
     )
 
 
-def score_dst_week(
+# ESPN publishes separate probabilities for 18–21 and 22–27 points allowed.
+DST_POINTS_MAX = (0, 6, 13, 17, 21, 27, 34, 45)
+DST_POINTS_SCORES = (5, 4, 3, 1, 0, 0, -1, -3, -5)
+DST_YARDS_CUTOFFS = (100, 200, 300, 350, 400, 450, 500, 550)
+DST_YARDS_SCORES = (5, 3, 2, 0, -1, -3, -5, -6, -7)
+
+
+def score_dst_events(
     sacks: float,
     interceptions: float,
     fumble_recoveries: float,
     blocked_kicks: float,
     safeties: float,
     return_touchdowns: float,
-    points_allowed: float,
-    yards_allowed: float,
 ) -> float:
-    if points_allowed == 0:
-        points_score = 5
-    elif points_allowed <= 6:
-        points_score = 4
-    elif points_allowed <= 13:
-        points_score = 3
-    elif points_allowed <= 17:
-        points_score = 1
-    elif points_allowed <= 27:
-        points_score = 0
-    elif points_allowed <= 34:
-        points_score = -1
-    elif points_allowed <= 45:
-        points_score = -3
-    else:
-        points_score = -5
-
-    if yards_allowed < 100:
-        yards_score = 5
-    elif yards_allowed < 200:
-        yards_score = 3
-    elif yards_allowed < 300:
-        yards_score = 2
-    elif yards_allowed < 350:
-        yards_score = 0
-    elif yards_allowed < 400:
-        yards_score = -1
-    elif yards_allowed < 450:
-        yards_score = -3
-    elif yards_allowed < 500:
-        yards_score = -5
-    elif yards_allowed < 550:
-        yards_score = -6
-    else:
-        yards_score = -7
-
     return float(
         sacks
         + (interceptions * 2)
@@ -117,9 +87,17 @@ def score_dst_week(
         + (blocked_kicks * 2)
         + (safeties * 2)
         + (return_touchdowns * 6)
-        + points_score
-        + yards_score
     )
+
+
+def score_dst_week(
+    sacks: float, interceptions: float, fumble_recoveries: float,
+    blocked_kicks: float, safeties: float, return_touchdowns: float,
+    points_allowed: float, yards_allowed: float,
+) -> float:
+    events = score_dst_events(sacks, interceptions, fumble_recoveries, blocked_kicks, safeties, return_touchdowns)
+    return (events + DST_POINTS_SCORES[bisect_left(DST_POINTS_MAX, points_allowed)]
+            + DST_YARDS_SCORES[bisect_right(DST_YARDS_CUTOFFS, yards_allowed)])
 
 
 def build_kicker_weekly(pbp: pd.DataFrame) -> pd.DataFrame:
