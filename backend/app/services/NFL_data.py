@@ -678,20 +678,18 @@ class NFLData:
                 f"{sorted(missing_columns)}"
             )
 
-        player_ids = self.ids[
-            [
-                "espn_id",
-                "gsis_id",
-                "name",
-                "position",
-                "team",
-            ]
-        ].copy()
+        columns = ["espn_id", "gsis_id", "name", "position", "team"]
+        if "merge_name" in self.ids:
+            columns.append("merge_name")
+        player_ids = self.ids[columns].copy()
 
         player_ids["espn_id"] = pd.to_numeric(
             player_ids["espn_id"],
             errors="coerce",
         )
+
+        # The ID directory uses PK, while weekly rosters and ESPN use K.
+        player_ids["position"] = player_ids["position"].astype(str).str.upper().replace({"PK": "K"})
 
         player_ids = player_ids[
             player_ids["position"].isin(

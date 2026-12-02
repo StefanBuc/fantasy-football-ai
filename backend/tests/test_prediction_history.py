@@ -11,6 +11,7 @@ from app.services import prediction_history as history_module
 from app.services import prediction_actuals as actuals_module
 from app.services.prediction_history import PredictionHistory, game_times, prediction_history
 from app.services.prediction_actuals import reconcile
+from app.services.kicker_identity import kicker_name_ids, normalize_kicker_name
 
 UTC = timezone.utc
 PREGAME = datetime(2026, 11, 8, 17, tzinfo=UTC)
@@ -44,6 +45,72 @@ def weekly(**updates):
 
 def completed(**updates):
     return schedule(home_score=21, away_score=10, result=11, **updates)
+
+
+def kicker_stats(**updates):
+    return pd.DataFrame([{"entity_id": "00-kicker", "entity_name": "T.Bass", "position": "K",
+        "season": 2026, "week": 10, "team": "BUF", "fantasy_points": 9.0, **updates}])
+
+
+def test_legacy_kicker_result_matches_verified_player_identity_without_changing_saved_forecast(monkeypatch):
+    record(monkeypatch, samples=[sample(position="K", player_id="TEAM:BUF", player_name="Tyler Bass", predicted_points=8)])
+    before = prediction_history.rows(2026, "espn:123")[0]
+    result = reconcile(prediction_history, 2026, "espn:123", completed(), pd.DataFrame(), {"K": kicker_stats()},
+        now=KICKOFF + timedelta(days=1), kicker_ids={normalize_kicker_name("Tyler Bass"): "00-kicker"})
+    assert result == {"updated_count": 1, "checked_count": 1}
+    after = prediction_history.rows(2026, "espn:123")[0]
+    assert after["actual_points"] == 9
+    for key in before.keys() - {"actual_points", "actual_updated_at"}:
+        assert after[key] == before[key], key
+
+
+@pytest.mark.parametrize("aliases, stats, legacy", [
+    ({}, kicker_stats(), "TEAM:BUF"),  # Team alone never proves which kicker played.
+    ({"tylerbass": "other-player"}, kicker_stats(), "TEAM:BUF"),
+    ({"tylerbass": "00-kicker"}, kicker_stats(team="MIA"), "TEAM:BUF"),
+    ({"tylerbass": "00-kicker"}, kicker_stats(), "TEAM:MIA"),
+    ({"tylerbass": "00-kicker"}, pd.concat([kicker_stats(), kicker_stats()]), "TEAM:BUF"),
+])
+def test_legacy_kicker_does_not_guess_from_team_or_use_another_player_or_duplicate_result(monkeypatch, aliases, stats, legacy):
+    record(monkeypatch, samples=[sample(position="K", player_id=legacy, player_name="Tyler Bass")])
+    result = reconcile(prediction_history, 2026, "espn:123", completed(), pd.DataFrame(), {"K": stats},
+        now=KICKOFF + timedelta(days=1), kicker_ids=aliases)
+    assert result["checked_count"] == 0
+    assert prediction_history.rows(2026, "espn:123")[0]["actual_points"] is None
+
+
+def test_kicker_name_aliases_tolerate_punctuation_but_reject_ambiguous_names():
+    ids = pd.DataFrame([
+        {"player_name": "Ka'imi Fairbairn", "player_id": "one", "position": "PK"},
+        {"player_name": "Duplicate Name", "player_id": "two", "position": "K"},
+        {"player_name": "Duplicate Name", "player_id": "three", "position": "K"},
+        {"player_name": "Ka'imi Fairbairn", "player_id": "unrelated", "position": "WR"},
+        {"player_name": "Andres Borregales", "merge_name": "andy borregales", "player_id": "four", "position": "PK"},
+    ])
+    assert kicker_name_ids(ids) == {normalize_kicker_name("Kaimi Fairbairn"): "one",
+                                  "andresborregales": "four", "andyborregales": "four"}
+
+
+def test_sync_loads_player_ids_for_legacy_kicker_grading_without_loading_models(monkeypatch):
+    record(monkeypatch, samples=[sample(position="K", player_id="TEAM:BUF", player_name="Andy Borregales")])
+    monkeypatch.setattr(actuals_module, "utc_now", lambda: KICKOFF + timedelta(days=1))
+    monkeypatch.setattr(actuals_module, "load_schedules", lambda *_: completed())
+    monkeypatch.setattr(actuals_module, "load_special_teams_weekly", lambda *_: {"K": kicker_stats()})
+    ids = pd.DataFrame([{"name": "Andres Borregales", "merge_name": "andy borregales", "position": "PK", "gsis_id": "00-kicker", "espn_id": None, "team": "BUF"}])
+    monkeypatch.setattr(actuals_module.NFLData, "load_player_ids", lambda data: setattr(data, "ids", ids))
+    response = TestClient(app).post("/api/accuracy/2026/sync?league_id=123")
+    assert response.status_code == 200 and response.json()["updated_count"] == 1
+
+
+def test_fixed_kicker_mapping_does_not_duplicate_legacy_predictions_or_change_past_games(monkeypatch):
+    record(monkeypatch, samples=[sample(position="K", player_id="TEAM:BUF", player_name="Tyler Bass", predicted_points=8)])
+    record(monkeypatch, now=PREGAME + timedelta(minutes=10), samples=[
+        sample(position="K", player_id="00-kicker", player_name="Tyler Bass", predicted_points=9)])
+    rows = prediction_history.rows(2026, "espn:123")
+    assert len(rows) == 1 and rows[0]["predicted_points"] == 9
+    record(monkeypatch, now=KICKOFF + timedelta(days=1), samples=[
+        sample(position="K", player_id="00-kicker", player_name="Tyler Bass", predicted_points=99)])
+    assert prediction_history.rows(2026, "espn:123") == rows
 
 
 def test_latest_pregame_prediction_is_frozen_at_kickoff(monkeypatch):

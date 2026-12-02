@@ -39,3 +39,20 @@ test('coverage and ESPN comparisons explain denominators, scoring, and forecast 
 test('older API responses can still display the existing accuracy page during deployment',()=>{
   assert.equal(render({}), '')
 })
+
+test('pending kicker ranges stay visible and K/DST comparisons explain their exclusion',()=>{
+  const report={...empty,
+    by_position:[{position:'K',saved:113,pending:113},{position:'DST',saved:114,pending:28}],
+    range_coverage:{...empty.range_coverage,by_position:[
+      {position:'K',count:0,inside:0,below:0,above:0,missing:0,coverage_pct:null},
+      {position:'DST',count:84,inside:68,below:10,above:6,missing:0,coverage_pct:100*68/84},
+    ]},
+    espn_comparison:{...empty.espn_comparison,count:1,ai_mae:3,espn_mae:4,mae_improvement:1},
+  }
+  const markup=render(report)
+  for(const text of ['113 awaiting results','Awaiting results','D/ST','Not compared','matching scoring unavailable'])assert.ok(markup.includes(text),text)
+  assert.ok(!markup.includes('0.0%'))
+  const specialOnly=render({...report,espn_comparison:empty.espn_comparison})
+  assert.ok(specialOnly.includes('A matching ESPN comparison is not available'))
+  assert.ok(!specialOnly.includes('Collecting paired forecasts'))
+})

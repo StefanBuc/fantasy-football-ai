@@ -9,6 +9,7 @@ from app.services.NFL_data import NFLData
 from app.services.prediction_history import game_times, normalize_team, utc_now
 from app.services.special_teams_data import load_special_teams_weekly
 from app.services.nfl_schedule import load_schedules
+from app.services.kicker_identity import kicker_name_ids, normalize_kicker_name
 
 
 def next_morning(kickoff):
@@ -18,7 +19,7 @@ def next_morning(kickoff):
     return max(kickoff + timedelta(hours=12), morning).to_pydatetime()
 
 
-def reconcile(history, season, scope, schedule, weekly, special, now=None, automatic=False):
+def reconcile(history, season, scope, schedule, weekly, special, now=None, automatic=False, kicker_ids=None):
     now = now or utc_now()
     rows = history.rows(season, scope)
     games_by_week = {week: game_times(schedule, season, week) for week in {row["week"] for row in rows}}
@@ -66,7 +67,14 @@ def reconcile(history, season, scope, schedule, weekly, special, now=None, autom
             continue
         if any(pd.isna(source.get(key)) for key in ("home_score", "away_score", "result")):
             continue
-        key = (row["position"], season, row["week"], row["player_id"], row["team"])
+        player_id = row["player_id"]
+        if row["position"] == "K" and player_id.startswith("TEAM:"):
+            if normalize_team(player_id) != row["team"]:
+                continue
+            player_id = (kicker_ids or {}).get(normalize_kicker_name(row["player_name"]))
+            if not player_id:
+                continue
+        key = (row["position"], season, row["week"], player_id, row["team"])
         if key in duplicates or key not in actuals:
             continue  # Missing stats are not evidence of a zero-point game.
         points = actuals[key]
@@ -94,7 +102,14 @@ def sync_actuals(history, season, scope, automatic=False):
     if not eligible:
         return {"updated_count": 0, "checked_count": 0}
     positions = {row["position"] for row in eligible}
-    weekly = (NFLData([season])._load_weekly_player_data()
+    data = NFLData([season])
+    weekly = (data._load_weekly_player_data()
               if positions & {"QB", "RB", "WR", "TE"} else pd.DataFrame())
     special = load_special_teams_weekly([season]) if positions & {"K", "DST"} else {}
-    return reconcile(history, season, scope, schedule, weekly, special, now=now, automatic=automatic)
+    kicker_ids = {}
+    if any(row["position"] == "K" and row["player_id"].startswith("TEAM:") for row in eligible):
+        data.load_player_ids()
+        # Historical identity matching does not require a surviving ESPN ID.
+        kicker_ids = kicker_name_ids(data.ids.rename(columns={"gsis_id": "player_id", "name": "player_name"}))
+    return reconcile(history, season, scope, schedule, weekly, special, now=now, automatic=automatic,
+                     kicker_ids=kicker_ids)

@@ -472,6 +472,8 @@ The **Automatic tracking** panel shows the last scheduler check, last successful
 
 ### Background projection warmup
 
+Kicker player IDs normalize the directory's `PK` position to the app's `K`. Results syncing can also grade older `TEAM:...` kicker records by a unique full-name-to-NFL-ID match, with the same player/team/week and completed-game checks as normal grading. It never substitutes another kicker's team total or rewrites the saved forecast. Existing records that cannot be identified safely stay pending. Range tables show positions awaiting results; the ESPN comparison marks K/DST as not compared because equivalent scoring forecasts are not captured for those positions.
+
 Weekly rosters are read directly from the nflverse weekly-roster releases. Their player IDs/names and game-day age calculations are preserved using the maintained schedule feed, avoiding the retired schedule URL hidden inside `nfl_data_py.import_weekly_rosters()` as well.
 
 Schedule downloads for projections, tracking, results sync, and retraining share the maintained HTTPS [nflverse games feed](https://github.com/nflverse/nfldata/blob/master/data/games.csv), with a 20-second download timeout. This replaces `nfl_data_py`'s retired schedule URL. Missing seasons or invalid feed columns cause a visible retry instead of being treated as an empty schedule. Dashboard errors appear above page content and remain visible while scrolling; the Accuracy banner also collects scheduler/job failures and their retry times. **Retry sync** retries the results download, while **Retry history** reloads saved history.

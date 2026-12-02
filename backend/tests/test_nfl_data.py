@@ -11,6 +11,22 @@ from app.services.NFL_data import (
 )
 
 
+def test_player_id_map_normalizes_pk_so_espn_kickers_keep_their_nfl_ids():
+    data = NFLData([2026])
+    data.ids = pd.DataFrame([
+        {"name": "Tyler Bass", "merge_name": "tyler bass", "position": "PK", "espn_id": 3917232, "gsis_id": "00-0036162", "team": "BUF"},
+        {"name": "Josh Allen", "position": "QB", "espn_id": 3918298, "gsis_id": "00-0034857", "team": "BUF"},
+        {"name": "Unmapped kicker", "position": "PK", "espn_id": None, "gsis_id": "unmapped", "team": "BUF"},
+    ])
+    ids = data.get_player_id_map()
+    assert ids.player_id.tolist() == ["00-0036162", "00-0034857"]
+    assert ids.position.tolist() == ["K", "QB"]
+    assert ids.merge_name.iloc[0] == "tyler bass"
+    from app.integrations.espn_player_matching import match_espn_player
+    match = match_espn_player(ids, 3917232, "Tyler Bass", "K")
+    assert match.status == "matched" and match.player_id == "00-0036162"
+
+
 def test_weekly_rosters_skip_retired_library_schedule_call_and_preserve_names_ids_order_and_ages(monkeypatch):
     from unittest.mock import Mock
     legacy = Mock(side_effect=AssertionError("Retired roster wrapper must not run"))

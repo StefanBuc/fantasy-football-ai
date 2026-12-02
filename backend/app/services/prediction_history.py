@@ -13,6 +13,7 @@ from app.config.model_config import SELECTED_PYTORCH_MODEL_VERSIONS
 from app.services.performance import logger
 from app.services.projection_ranges import estimate_range
 from app.services.espn_benchmark import ESPN_SCORING
+from app.services.kicker_identity import normalize_kicker_name
 from app.services.accuracy_insights import insights, range_result, paired
 
 
@@ -116,6 +117,15 @@ class PredictionHistory:
                     continue
                 if position == "DST":
                     player_id = normalize_team(player_id)
+                elif position == "K" and not str(player_id).startswith("TEAM:"):
+                    # Keep a pre-existing legacy key for this same player/week.
+                    # Corrected PK mappings must not create a second accuracy row.
+                    legacy = connection.execute("""SELECT player_id,player_name FROM predictions
+                        WHERE scope=? AND season=? AND week=? AND position='K' AND player_id=?""",
+                        (scope, season, week, f"TEAM:{team}")).fetchone()
+                    if (legacy is not None and normalize_kicker_name(sample.get("player_name"))
+                            and normalize_kicker_name(legacy["player_name"]) == normalize_kicker_name(sample.get("player_name"))):
+                        player_id = legacy["player_id"]
                 bounds = estimate_range(points, position, sample.get("projection_method") or "model", model_hashes or {})
                 if sample.get("is_on_bye") or sample.get("availability") == "unavailable":
                     bounds.update(floor_points=None, ceiling_points=None,
