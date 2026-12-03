@@ -38,7 +38,11 @@ export function useLiveScores(leagueId: number, season: number, week: number,
 
   const current = loaded?.key === key ? loaded : null
   const stale = current?.data && current.observedAt - new Date(current.data.checked_at).getTime() > 90_000
-  return { data: current?.data ?? null, error: current?.error ?? null,
-    scores: new Map(current?.data?.players.map((player) => [player.espn_id,
-      stale && player.game_state === 'pregame' ? { ...player, game_state: 'unknown' as const } : player]) ?? []) }
+  const error = current?.error ?? (stale ? 'The last ESPN update is stale.' : null)
+  return { data: current?.data ?? null, error,
+    scores: new Map(current?.data?.players.map((player) => {
+      if (error && player.game_state === 'live') return [player.espn_id, { ...player, remaining_fraction: null }] as const
+      if (error && player.game_state === 'pregame') return [player.espn_id, { ...player, game_state: 'unknown' as const }] as const
+      return [player.espn_id, player] as const
+    }) ?? []) }
 }

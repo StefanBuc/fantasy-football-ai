@@ -12,9 +12,9 @@ const positionStyles: Record<string, string> = {
   'D/ST': 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-100',
 }
 
-export function RosterPosition({ position }: { position: string }) {
+export function RosterPosition({ position, showOnMobile = false }: { position: string; showOnMobile?: boolean }) {
   const label = position === 'DST' ? 'D/ST' : position
-  return <span className={`hidden w-11 shrink-0 justify-center rounded-lg px-2 py-1 text-xs font-black sm:inline-flex ${positionStyles[label] ?? 'bg-slate-100 text-slate-700'}`}>{label}</span>
+  return <span className={`${showOnMobile ? 'inline-flex' : 'hidden sm:inline-flex'} w-11 shrink-0 justify-center rounded-lg px-2 py-1 text-xs font-black ${positionStyles[label] ?? 'bg-slate-100 text-slate-700'}`}>{label}</span>
 }
 
 export function TeamAvatar({

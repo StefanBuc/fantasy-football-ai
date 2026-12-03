@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url'
 import ts from 'typescript'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { scoreDisplay, teamScoreDisplay } from '../src/lib/scoreDisplay.ts'
+import { currentRosterPoints, liveWinChance, scoreDisplay, teamScoreDisplay } from '../src/lib/scoreDisplay.ts'
 
 const player = { predicted_points: 20, pregame_predicted_points: 18, prediction_saved: true,
   floor_points: 8, ceiling_points: 29, kickoff_at: '2026-11-08T18:00:00Z' }
@@ -51,6 +51,18 @@ test('team totals exclude bench and do not turn missing starter scores into zero
   assert.equal(teamScoreDisplay([], new Map()).prediction, null)
 })
 
+test('current totals count earned points, including negative scores, and wait for missing results', () => {
+  const upcoming = scoreDisplay(player, { ...live, game_state: 'pregame' })
+  const bye = scoreDisplay({ ...player, is_on_bye: true })
+  const playing = scoreDisplay(player, live)
+  const final = scoreDisplay(player, { ...live, game_state: 'final', live_points: -2 })
+  assert.equal(currentRosterPoints([]), 0)
+  assert.equal(currentRosterPoints([upcoming, bye]), 0)
+  assert.equal(currentRosterPoints([playing, upcoming, bye, final]), 2.2)
+  const missing = scoreDisplay(player, { ...live, live_points: null })
+  assert.equal(currentRosterPoints([playing, missing]), null)
+})
+
 test('rendered layout has Ceiling above the prediction and Floor below; final score above pregame', async () => {
   const source = await readFile(new URL('../src/components/PlayerScore.tsx', import.meta.url), 'utf8')
   const require = createRequire(import.meta.url)
@@ -68,4 +80,46 @@ test('rendered layout has Ceiling above the prediction and Floor below; final sc
   assert.ok(final.includes('Final'))
   assert.ok(final.indexOf('4.2') < final.indexOf('AI pregame'))
   assert.ok(!final.includes('Ceiling'))
+  const midgame = renderToStaticMarkup(createElement(PlayerScore, { player, showLiveProjection: true,
+    live: { ...live, remaining_fraction: .5 } }))
+  for (const label of ['4.2', 'Projected final', '13.2', 'AI pregame', '18.0']) assert.ok(midgame.includes(label))
+})
+
+test('projected finishes use the saved forecast, official clock and actual points', () => {
+  const half = { ...live, remaining_fraction: .5 }
+  assert.equal(scoreDisplay(player, half).projectedFinal, 13.2)
+  assert.equal(scoreDisplay({ ...player, position: 'D/ST' }, { ...half, live_points: -2 }).projectedFinal, 8)
+  assert.equal(scoreDisplay(player, { ...half, live_points: 0 }).projectedFinal, 9)
+  assert.equal(scoreDisplay(player, live).projectedFinal, null)
+  assert.equal(scoreDisplay(player, { ...half, live_points: null }).projectedFinal, null)
+  assert.equal(scoreDisplay(player, { ...half, game_state: 'postponed' }).projectedFinal, null)
+})
+
+test('live odds react to scoring and time, and settle wins and ties only with final scores', () => {
+  const roster = [{ ...player, espn_id: 501, lineup_slot: 'QB' },
+    { ...player, espn_id: 502, lineup_slot: 'BE' }, { ...player, espn_id: 503, lineup_slot: 'ER' }]
+  const side = (overrides) => teamScoreDisplay(roster, new Map([[501, { ...live, ...overrides }]]), { 501: 64 })
+  const pre = side({ game_state: 'pregame' })
+  assert.equal(liveWinChance(pre, pre), null)
+  const ahead = side({ live_points: 15, remaining_fraction: .5 })
+  assert.equal(ahead.projectedFinal, 24)
+  assert.equal(ahead.remainingVariance, 32)
+  const odds = liveWinChance(ahead, pre)
+  assert.ok(odds.home > 50 && odds.home < 100)
+  assert.equal(odds.home + odds.away, 100)
+  assert.ok(liveWinChance(side({ live_points: 0, remaining_fraction: .05 }), pre).home < 50)
+  assert.equal(liveWinChance(side({ live_points: null, remaining_fraction: .5 }), pre), null)
+  const final = side({ game_state: 'final', live_points: 19 })
+  assert.equal(final.projectedFinal, 19)
+  assert.deepEqual(liveWinChance(final, side({ game_state: 'final', live_points: 18 })), { home: 100, away: 0, tied: false })
+  assert.equal(liveWinChance(final, final).tied, true)
+})
+
+test('official weekly team score covers a missing individual actual when remaining points are known', () => {
+  const roster = [{ ...player, position: 'QB', espn_id: 501, lineup_slot: 'QB' }]
+  const scores = new Map([[501, { ...live, remaining_fraction: .5, live_points: null }]])
+  assert.equal(teamScoreDisplay(roster, scores, { 501: 64 }, 27).projectedFinal, 36)
+  assert.equal(teamScoreDisplay(roster, scores, { 501: 64 }, 0).projectedFinal, 9)
+  assert.equal(scoreDisplay(roster[0], scores.get(501)).projectedFinal, null)
+  assert.equal(teamScoreDisplay([{ ...roster[0], position: 'D/ST' }], scores, {}, 27).projectedFinal, null)
 })

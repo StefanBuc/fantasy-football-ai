@@ -131,7 +131,11 @@ def load_target_league(target, config):
 
 
 def precompute_league(service, target, week, schedule, config):
-    from app.routes.espn import cached_league_projection, project_league_players
+    from app.routes.espn import (
+        build_team_projection_response, cached_league_projection, project_league_players, team_opponents_by_week,
+    )
+    from app.services.lineup_optimizer import BENCH_SLOTS
+    from app.services.matchup_probability import estimate_win_chance, matchup_snapshot
 
     league_id, league = load_target_league(target, config)
     # Match the week shown on first opening the app, including ESPN's rollover.
@@ -142,6 +146,19 @@ def precompute_league(service, target, week, schedule, config):
         league, league_id, target["season"], week, service=service,
         strict_history=True, history_schedule=schedule,
     )
+    # Reuse the warmed team projections. Each pair only needs a baseline until
+    # its first starter kicks off, including when nobody opens the matchup.
+    now = utc_now()
+    started = {p.fantasy_team_id for p in pool.players if p.fantasy_team_id is not None
+               and p.lineup_slot not in BENCH_SLOTS and not p.is_on_bye and p.kickoff_at and p.kickoff_at <= now}
+    for team in league.teams:
+        team_id = int(team.team_id)
+        opponent = team_opponents_by_week(league, team).get(week)
+        if opponent is None or team_id >= opponent or team_id in started or opponent in started:
+            continue
+        home, away = (build_team_projection_response(league, league_id, target["season"], side, week, service)
+                      for side in (team_id, opponent))
+        matchup_snapshot(league_id, home, away, estimate_win_chance(home, away, service.player_df))
     return {"team_count": len(projection.team_projections), "player_count": pool.player_count,
             "saved_count": saved, "week": week}
 

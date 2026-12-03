@@ -1,10 +1,10 @@
 import type { ProjectionDisplay, LivePlayerScore, LiveScoreResponse } from '../types/api'
 import { scoreDisplay } from '../lib/scoreDisplay'
 
-type Props = { player: ProjectionDisplay & { predicted_points: number | null; is_on_bye?: boolean };
-  live?: LivePlayerScore }
+type Props = { player: ProjectionDisplay & { predicted_points: number | null; is_on_bye?: boolean; position?: string };
+  live?: LivePlayerScore; showLiveProjection?: boolean }
 
-export function PlayerScore({ player, live }: Props) {
+export function PlayerScore({ player, live, showLiveProjection }: Props) {
   const score = scoreDisplay(player, live)
   const format = (value: number | null) => value === null ? '\u2014' : value.toFixed(1)
   if (score.bye) return <div className="text-right text-xs font-bold text-sky-700 dark:text-sky-300">BYE</div>
@@ -15,6 +15,10 @@ export function PlayerScore({ player, live }: Props) {
       </p>
       <p className="text-2xl font-black text-emerald-700 dark:text-emerald-300">{format(score.actual)}</p>
       {score.actual === null && <p className="text-[10px] text-slate-500">Score unavailable</p>}
+      {showLiveProjection && score.state === 'live' && <>
+        {live?.game_detail && <p className="text-[10px] text-slate-500 dark:text-slate-400">{live.game_detail}</p>}
+        <p className="mt-1 text-xs font-bold">Projected final {format(score.projectedFinal)}</p>
+      </>}
       <p className="mt-1 text-xs font-bold text-slate-500 dark:text-slate-300">AI pregame {format(score.prediction)}</p>
       {score.prediction === null && <p className="text-[10px] text-slate-500">Not saved before kickoff</p>}
     </> : <>

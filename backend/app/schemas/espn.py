@@ -243,12 +243,21 @@ class ESPNScoreboardResponse(BaseModel):
     scoreboard: list[ESPNScoreboardMatchup]
 
 
+class PregameMatchupSnapshot(BaseModel):
+    home_points: float
+    away_points: float
+    home_win_pct: float = Field(ge=0, le=100)
+    away_win_pct: float = Field(ge=0, le=100)
+
+
 class ESPNMatchupResponse(BaseModel):
     opponents_by_team: dict[int, int | None] = Field(default_factory=dict)
     scoreboard: list[ESPNScoreboardMatchup] = Field(default_factory=list)
     home_win_pct: float | None = Field(default=None, ge=0, le=100)
     away_win_pct: float | None = Field(default=None, ge=0, le=100)
     win_probability_note: str = "Pregame estimate unavailable."
+    starter_variances: dict[int, float] = Field(default_factory=dict)
+    pregame_snapshot: PregameMatchupSnapshot | None = None
     league_id: int
     league_name: str
     season: int
@@ -281,6 +290,7 @@ class LivePlayerScore(ProjectionDisplay):
     game_state: Literal["pregame", "live", "final", "postponed", "bye", "unknown"]
     live_points: float | None
     game_detail: str | None = None
+    remaining_fraction: float | None = Field(default=None, ge=0, le=1)
 
 
 class ESPNLiveResponse(BaseModel):

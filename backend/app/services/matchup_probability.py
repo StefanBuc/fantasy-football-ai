@@ -2,8 +2,13 @@
 
 from math import isfinite, sqrt
 from statistics import NormalDist
+import sqlite3
 
 import pandas as pd
+
+from app.services.lineup_optimizer import BENCH_SLOTS
+from app.services.prediction_history import prediction_history, utc_now
+from app.services.performance import logger
 
 
 # Conservative standard deviations for players without enough usable history.
@@ -18,7 +23,7 @@ METHOD_NOTE = (
 
 
 def _variance(player, history: pd.DataFrame, season: int, week: int) -> float:
-    fallback = FALLBACK_STD.get(player.position, 9.0) ** 2
+    fallback = FALLBACK_STD.get(player.position.replace("D/ST", "DST"), 9.0) ** 2
     required = {"player_id", "season", "week", "fantasy_points_ppr"}
     if not player.player_id or not required.issubset(history.columns):
         return fallback
@@ -38,22 +43,36 @@ def _variance(player, history: pd.DataFrame, season: int, week: int) -> float:
 def estimate_win_chance(home, away, history: pd.DataFrame) -> dict:
     totals = []
     variances = []
+    starter_variances = {}
+    now = utc_now()
     for team in (home, away):
-        starters = [player for player in team.players if player.lineup_slot not in {"BE", "IR"}]
-        if not starters:
-            return {"home_win_pct": None, "away_win_pct": None,
-                    "win_probability_note": "Win chance unavailable: no starting lineup was found."}
+        starters = [player for player in team.players if player.lineup_slot not in BENCH_SLOTS]
+        complete = bool(starters)
         total = variance = 0.0
         for player in starters:
-            if player.is_on_bye or player.availability == "unavailable":
+            if player.is_on_bye:
                 continue
-            if player.status != "projected" or player.predicted_points is None or not isfinite(player.predicted_points):
-                return {"home_win_pct": None, "away_win_pct": None,
-                        "win_probability_note": "Win chance unavailable: some starters have no projection."}
-            total += player.predicted_points
-            variance += _variance(player, history, team.season, team.week)
-        totals.append(total)
+            saved = getattr(player, "prediction_saved", False)
+            kickoff = getattr(player, "kickoff_at", None)
+            points = player.pregame_predicted_points if saved else player.predicted_points
+            inactive = player.availability == "unavailable" and not (saved and points)
+            player_variance = 0.0 if inactive else _variance(player, history, team.season, team.week)
+            if getattr(player, "espn_id", None) is not None:
+                starter_variances[player.espn_id] = player_variance
+            if not saved and kickoff and kickoff <= now:
+                complete = False
+            elif inactive:
+                continue
+            elif points is None or not isfinite(points) or (not saved and player.status != "projected"):
+                complete = False
+            else:
+                total += points
+                variance += player_variance
+        totals.append(total if complete else None)
         variances.append(variance)
+    if None in totals:
+        return {"home_win_pct": None, "away_win_pct": None, "starter_variances": starter_variances,
+                "win_probability_note": "Win chance unavailable: a starting lineup or pregame projection is missing."}
     difference = totals[0] - totals[1]
     variance = sum(variances)
     if variance > 0:
@@ -62,4 +81,46 @@ def estimate_win_chance(home, away, history: pd.DataFrame) -> dict:
         probability = 0.5 if difference == 0 else float(difference > 0)
     home_pct = round(probability * 100, 1)
     return {"home_win_pct": home_pct, "away_win_pct": round(100 - home_pct, 1),
-            "win_probability_note": METHOD_NOTE}
+            "starter_variances": starter_variances, "win_probability_note": METHOD_NOTE}
+
+
+def matchup_snapshot(league_id, home, away, chance):
+    """Keep the last complete matchup seen before the first starter kicks off."""
+    # ESPN's team schedule gives opponents without a home/away designation.
+    # Use the same stored row for scheduler captures and either display order.
+    sides = sorted((home, away), key=lambda team: team.team_id)
+    home_index = 0 if sides[0] is home else 1
+    key = (league_id, home.season, home.week, sides[0].team_id, sides[1].team_id)
+    starters = [[p for p in team.players if p.lineup_slot not in BENCH_SLOTS and not p.is_on_bye]
+                for team in sides]
+    kickoffs = [p.kickoff_at for side in starters for p in side]
+    cutoff = min(kickoffs) if kickoffs and all(kickoffs) else None
+    try:
+        with prediction_history.connect() as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS matchup_pregame (
+                league_id INTEGER, season INTEGER, week INTEGER, team1 INTEGER, team2 INTEGER,
+                cutoff TEXT NOT NULL, observed TEXT NOT NULL, points1 REAL, points2 REAL,
+                pct1 REAL, pct2 REAL, PRIMARY KEY(league_id,season,week,team1,team2))""")
+            db.execute("BEGIN IMMEDIATE")
+            now = utc_now()
+            if cutoff and now < cutoff and chance["home_win_pct"] is not None:
+                totals = [sum((p.pregame_predicted_points if p.prediction_saved else
+                               0 if p.availability == "unavailable" else p.predicted_points) or 0 for p in side)
+                          for side in starters]
+                db.execute("""INSERT INTO matchup_pregame VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                    ON CONFLICT(league_id,season,week,team1,team2) DO UPDATE SET
+                    cutoff=excluded.cutoff,observed=excluded.observed,points1=excluded.points1,
+                    points2=excluded.points2,pct1=excluded.pct1,pct2=excluded.pct2
+                    WHERE excluded.observed < matchup_pregame.cutoff AND excluded.observed >= matchup_pregame.observed""",
+                    (*key, cutoff.isoformat(), now.isoformat(), *totals,
+                     *(chance["home_win_pct" if team is home else "away_win_pct"] for team in sides)))
+            row = db.execute("""SELECT points1,points2,pct1,pct2 FROM matchup_pregame
+                WHERE league_id=? AND season=? AND week=? AND team1=? AND team2=?""", key).fetchone()
+            if row is None:
+                return None
+            away_index = 1 - home_index
+            return {"home_points": row[home_index], "away_points": row[away_index],
+                    "home_win_pct": row[2 + home_index], "away_win_pct": row[2 + away_index]}
+    except (OSError, sqlite3.Error):
+        logger.warning("Pregame matchup snapshot unavailable")
+        return None

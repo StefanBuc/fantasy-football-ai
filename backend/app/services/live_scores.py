@@ -40,6 +40,24 @@ class LiveLeagueClient:
         return payload[0] if isinstance(payload, list) and payload else payload
 
 
+def remaining_game_fraction(status):
+    """Fraction of a regulation game still to play, using the official game clock."""
+    if status.get("type", {}).get("name") == "STATUS_HALFTIME":
+        return 0.5
+    period = status.get("period")
+    if not isinstance(period, int) or period < 1:
+        return None
+    seconds = status.get("clock")
+    if seconds is None:
+        minute, sep, second = str(status.get("displayClock", "")).partition(":")
+        if not sep or not minute.isdigit() or not second.isdigit() or int(second) >= 60:
+            return None
+        seconds = int(minute) * 60 + int(second)
+    if not isinstance(seconds, (float, int)) or not 0 <= seconds <= 900:
+        return None
+    return (max(4 - period, 0) * 900 + seconds) / 3600
+
+
 def parse_games(payload, season, week):
     if (payload.get("season", {}).get("year") != season or payload.get("season", {}).get("type") != 2
             or payload.get("week", {}).get("number") != week):
@@ -58,6 +76,7 @@ def parse_games(payload, season, week):
         for competitor in event.get("competitions", [{}])[0].get("competitors", []):
             team = normalize_team(competitor.get("team", {}).get("abbreviation"))
             games[team] = {"game_state": state, "kickoff_at": event.get("date"),
+                           "remaining_fraction": remaining_game_fraction(status) if state == "live" else None,
                            "game_detail": kind.get("shortDetail") or kind.get("detail")}
     for team in payload.get("week", {}).get("teamsOnBye", []):
         games[normalize_team(team.get("abbreviation"))] = {"game_state": "bye", "kickoff_at": None,

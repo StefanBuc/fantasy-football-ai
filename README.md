@@ -450,7 +450,9 @@ Set the `FANTASY_CACHE_PATH` environment variable before starting the backend to
 
 Matchup shows an estimated pregame win percentage for each team. It sums projected starter points and approximates their combined variability using up to 16 prior scoring games per offensive player, with position defaults for limited history, kickers, and D/ST. Short histories are shrunk toward the defaults. Bench and IR players are excluded; bye and confirmed unavailable players contribute zero. Missing starter projections produce an unavailable message instead of a misleading percentage.
 
-The calculation assumes independent player scores and a normal distribution of the scoring difference. It is a rough estimate, has not been validated against actual matchup outcomes, and does not incorporate live ESPN scores or game progress. Player-point accuracy tracking and floor/ceiling estimates are available below; matchup-probability calibration remains future work.
+The scheduled league warmup and the matchup page save each complete matchup’s projected team totals and win percentages in the prediction history database before its first starter kicks off. When an older matchup has no saved snapshot, the page identifies pregame figures reconstructed from the current starters and their available forecasts.
+
+During games, Matchup polls ESPN every 30 seconds while visible. A player's projected finish adds points already earned to their pregame forecast scaled by the game clock remaining. D/ST blends its provisional score with the forecast because points-allowed bonuses can decrease. Finished players contribute their actual scores. Team projections sum the starters. Live win chance uses the projected margin and the remaining share of each starter's historical variance. Both probabilities assume independent player scores and are approximate. The screen keeps the pregame totals and odds alongside the live figures. Missing scores or clocks can delay a live estimate.
 
 ## Prediction accuracy tracking
 

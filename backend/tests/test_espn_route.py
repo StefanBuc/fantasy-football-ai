@@ -814,6 +814,32 @@ def test_background_warmup_populates_caches_used_by_pages(monkeypatch):
     assert service.project_requests.call_count == calls
 
 
+def test_warmup_saves_matchup_before_either_team_opens_page(monkeypatch):
+    from app.services import accuracy_scheduler, matchup_probability
+
+    league = make_private_league()
+    first = league.teams[0]
+    first.roster[0].proTeam = "ATL"
+    second = SimpleNamespace(team_id=2, team_name="Opponent", schedule=[first], roster=[
+        SimpleNamespace(playerId=502, name="A.Receiver", position="WR", lineupSlot="WR", proTeam="BUF")])
+    first.schedule = [second]
+    league.teams.append(second)
+    league.free_agents = lambda **_: []
+    league.scoreboard = lambda week: [SimpleNamespace(home_team=second, away_team=first, home_score=0, away_score=0)]
+    service = FakeESPNProjectionService()
+    service.data.get_week_opponents = lambda **_: {"ATL": "BUF", "BUF": "ATL"}
+    service.data.schedule = pd.DataFrame([{"season": 2024, "week": 1, "home_team": "ATL", "away_team": "BUF",
+                                           "gameday": "2099-09-10", "gametime": "13:00"}])
+    monkeypatch.setattr(accuracy_scheduler, "load_target_league", lambda *_: (123, league))
+    espn_route.projection_cache.clear()
+    accuracy_scheduler.precompute_league(service, {"scope": "espn:123", "season": 2024}, 1, service.data.schedule, None)
+    # First page visit happens after kickoff, with ESPN's home/away in reverse ID order.
+    monkeypatch.setattr(matchup_probability, "utc_now", lambda: datetime(2099, 9, 11, tzinfo=timezone.utc))
+    response = espn_route.build_matchup_response(league, 123, 2024, 1, 1, service)
+    assert response.pregame_snapshot.home_points == response.pregame_snapshot.away_points == 17.25
+    assert response.pregame_snapshot.home_win_pct == 50
+
+
 def test_player_pool_cache_preserves_generation_but_refreshes_ownership_and_espn_observations(monkeypatch):
     league = make_private_league()
     league.free_agents = lambda **_: []

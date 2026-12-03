@@ -55,7 +55,7 @@ from app.services.roster_tracking import roster_category
 from app.services.accuracy_jobs import register_league_tracking
 from app.services.score_presentation import prediction_display
 from app.services.live_scores import live_response, LiveLeagueClient
-from app.services.matchup_probability import estimate_win_chance
+from app.services.matchup_probability import estimate_win_chance, matchup_snapshot
 from app.services.lineup_optimizer import optimize_lineup
 from app.schemas.trade import LocalTradeRequest, TradeRequest, TradeRosters, TradeAnalysis
 from app.services.trade_analyzer import analyze_trade
@@ -822,6 +822,7 @@ def build_matchup_response(
         league=league, league_id=league_id, season=season,
         team_id=away_team_id, week=week, service=service,
     )
+    chance = estimate_win_chance(home, away, service.player_df)
     return ESPNMatchupResponse(
         opponents_by_team=opponents_by_team,
         scoreboard=scoreboard_response,
@@ -833,7 +834,8 @@ def build_matchup_response(
         away_score=float(matchup.away_score),
         home=home,
         away=away,
-        **estimate_win_chance(home, away, service.player_df),
+        pregame_snapshot=matchup_snapshot(league_id, home, away, chance),
+        **chance,
     )
 
 

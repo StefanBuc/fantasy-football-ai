@@ -117,6 +117,22 @@ def test_live_parse_uses_official_status_instead_of_elapsed_hours():
         live_scores.parse_games(scoreboard(), 2026, 11)
 
 
+@pytest.mark.parametrize(("clock", "fraction"), [
+    ({"period": 1, "clock": 900}, 1),
+    ({"period": 2, "displayClock": "03:20"}, 2000 / 3600),
+    ({"type": {"name": "STATUS_HALFTIME"}}, .5),
+    ({"period": 4, "clock": 0}, 0),
+    ({"period": 5, "clock": 600}, 1 / 6),
+    ({"period": 3}, None),
+    ({"period": 2, "displayClock": "15:75"}, None),
+])
+def test_live_scoreboard_exposes_remaining_game_time(clock, fraction):
+    payload = scoreboard()
+    status = payload["events"][0]["status"]
+    status.update({**clock, "type": {**status["type"], **clock.get("type", {})}})
+    assert live_scores.parse_games(payload, 2026, 10)["BUF"]["remaining_fraction"] == fraction
+
+
 @pytest.mark.parametrize("value", [0, -3.25, 12.5])
 def test_actual_points_preserve_zero_negative_and_fractional_scores(value):
     assert live_scores.parse_fantasy_players(fantasy(value), 2026, 10)[501]["points"] == value

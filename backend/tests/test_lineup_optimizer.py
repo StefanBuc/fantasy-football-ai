@@ -23,7 +23,9 @@ def player(id, value, position='QB', slot='BE', **updates):
 
 
 @pytest.fixture(autouse=True)
-def settings_cache_isolated():
+def settings_cache_isolated(monkeypatch):
+    # Endpoint tests should see these Week 13 lineups before their fixture kickoff.
+    monkeypatch.setattr(espn, 'optimize_lineup', lambda players, counts: optimize_lineup(players, counts, NOW))
     espn.optimizer_settings_cache.clear()
     yield
     espn.optimizer_settings_cache.clear()

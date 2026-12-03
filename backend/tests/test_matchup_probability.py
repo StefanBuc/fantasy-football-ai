@@ -1,8 +1,10 @@
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pandas as pd
 
 from app.services.matchup_probability import estimate_win_chance
+from app.services import matchup_probability
 
 
 def player(player_id, points, **overrides):
@@ -72,3 +74,31 @@ def test_current_and_future_games_cannot_change_pregame_estimate():
     assert estimate_win_chance(home, away, prior) == estimate_win_chance(
         home, away, pd.concat([prior, future]),
     )
+
+
+def test_matchup_snapshot_freezes_before_first_kickoff(monkeypatch):
+    kickoff = datetime(2026, 12, 4, 1, tzinfo=timezone.utc)
+    def starter(name, points, **kwargs):
+        return player(name, points, kickoff_at=kickoff, prediction_saved=True,
+                      pregame_predicted_points=points, **kwargs)
+    home, away = team(starter("a", 20, espn_id=1)), team(starter("b", 10, espn_id=2))
+    home.team_id, away.team_id = 11, 22
+    def snapshot(league_id=100):
+        return matchup_probability.matchup_snapshot(league_id, home, away, estimate_win_chance(home, away, pd.DataFrame()))
+    monkeypatch.setattr(matchup_probability, "utc_now", lambda: kickoff - timedelta(minutes=5))
+    assert snapshot()["home_points"] == 20
+    home.players[0].pregame_predicted_points = 22
+    last = snapshot()
+    assert last["home_points"] == 22
+    monkeypatch.setattr(matchup_probability, "utc_now", lambda: kickoff)
+    home.players[0].pregame_predicted_points = 80
+    assert snapshot() == last
+    reverse = matchup_probability.matchup_snapshot(100, away, home, estimate_win_chance(away, home, pd.DataFrame()))
+    assert reverse["home_points"] == last["away_points"]
+    assert reverse["home_win_pct"] == last["away_win_pct"]
+    assert snapshot(101) is None
+    home.players[0].prediction_saved = False
+    chance = estimate_win_chance(home, away, pd.DataFrame())
+    assert chance["home_win_pct"] is None
+    assert chance["starter_variances"] == {1: 81, 2: 81}
+    assert snapshot() == last

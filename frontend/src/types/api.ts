@@ -100,6 +100,8 @@ export type MatchupResponse = {
   home_win_pct: number | null
   away_win_pct: number | null
   win_probability_note: string
+  starter_variances?: Record<number, number>
+  pregame_snapshot?: { home_points: number; away_points: number; home_win_pct: number; away_win_pct: number } | null
   league_id: number
   league_name: string
   season: number
@@ -315,6 +317,7 @@ export type LivePlayerDescriptor = {
 }
 
 export type LivePlayerScore = ProjectionDisplay & {
+  remaining_fraction?: number | null
   espn_id: number
   game_state: 'pregame' | 'live' | 'final' | 'postponed' | 'bye' | 'unknown'
   live_points: number | null
