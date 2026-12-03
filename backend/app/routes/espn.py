@@ -56,6 +56,7 @@ from app.services.accuracy_jobs import register_league_tracking
 from app.services.score_presentation import prediction_display
 from app.services.live_scores import live_response, LiveLeagueClient
 from app.services.matchup_probability import estimate_win_chance, matchup_snapshot
+from app.services.matchup_timeline import history as matchup_history
 from app.services.lineup_optimizer import optimize_lineup
 from app.schemas.trade import LocalTradeRequest, TradeRequest, TradeRosters, TradeAnalysis
 from app.services.trade_analyzer import analyze_trade
@@ -696,7 +697,7 @@ def build_league_connect_response(
     )
 
 
-def build_scoreboard_response(league, week: int) -> ESPNScoreboardResponse:
+def build_scoreboard_response(league, week: int, *, league_id=None, season=None, timeline_team_id=None) -> ESPNScoreboardResponse:
     """Fetch weekly scores without loading NFL data or running any model."""
     periods = getattr(league.settings, "matchup_periods", {})
     period = next((int(key) for key, weeks in periods.items() if week in weeks), week)
@@ -732,21 +733,25 @@ def build_scoreboard_response(league, week: int) -> ESPNScoreboardResponse:
         games.append(ESPNScoreboardMatchup(
             home_team_id=home_id, home_team_name=teams[home_id], home_score=score(home),
             away_team_id=away_id, away_team_name=teams[away_id], away_score=score(away),
+            timeline=matchup_history(league_id, season, week, home_id, away_id)
+            if timeline_team_id in (home_id, away_id) else None,
         ))
     return ESPNScoreboardResponse(week=week, checked_at=datetime.now(timezone.utc),
                                   opponents_by_team=opponents, scoreboard=games)
 
 
 @router.post("/scoreboard", response_model=ESPNScoreboardResponse)
-def get_public_scoreboard(payload: ESPNLeaguePlayersRequest):
+def get_public_scoreboard(payload: ESPNLeaguePlayersRequest, timeline_team_id: int | None = None):
     league = get_public_league(payload.league_id, payload.season)
-    return build_scoreboard_response(league, payload.week)
+    return build_scoreboard_response(league, payload.week, league_id=payload.league_id, season=payload.season,
+                                     timeline_team_id=timeline_team_id)
 
 
 @router.post("/local/scoreboard", response_model=ESPNScoreboardResponse, include_in_schema=False)
-def get_local_scoreboard(payload: ESPNLocalLeaguePlayersRequest, request: Request):
-    _, league = get_configured_private_league(request)
-    return build_scoreboard_response(league, payload.week)
+def get_local_scoreboard(payload: ESPNLocalLeaguePlayersRequest, request: Request, timeline_team_id: int | None = None):
+    config, league = get_configured_private_league(request)
+    return build_scoreboard_response(league, payload.week, league_id=config.league_id, season=config.season,
+                                     timeline_team_id=timeline_team_id)
 
 
 def build_matchup_response(
@@ -835,6 +840,7 @@ def build_matchup_response(
         home=home,
         away=away,
         pregame_snapshot=matchup_snapshot(league_id, home, away, chance),
+        timeline=matchup_history(league_id, season, week, home_team_id, away_team_id),
         **chance,
     )
 

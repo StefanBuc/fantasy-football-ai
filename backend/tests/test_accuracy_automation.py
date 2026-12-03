@@ -47,6 +47,7 @@ def engine(monkeypatch, clock):
     monkeypatch.setattr(worker, "schedule", lambda *args: schedule())
     monkeypatch.setattr(worker, "service", lambda *_: SimpleNamespace())
     monkeypatch.setattr(scheduler_module, "capture_weekly", Mock(return_value={"saved_count": 4}))
+    monkeypatch.setattr(scheduler_module, "capture_timeline", Mock(return_value={"saved_count": 1}))
     return worker
 
 
@@ -54,6 +55,23 @@ def test_nfl_season_across_new_year():
     assert nfl_season(datetime(2027, 1, 7, tzinfo=UTC)) == 2026
     assert nfl_season(datetime(2027, 2, 1, tzinfo=UTC)) == 2026
     assert nfl_season(datetime(2027, 9, 1, tzinfo=UTC)) == 2027
+
+
+def test_registered_league_records_timeline_during_games_without_a_browser(engine, clock):
+    accuracy_jobs.register(123, 2026, "public")
+    clock[0] = KICKOFF + timedelta(minutes=1)
+    engine.run_once()
+    clock[0] += timedelta(minutes=4)
+    engine.run_once()
+    assert scheduler_module.capture_timeline.call_count == 1
+    clock[0] += timedelta(minutes=1)
+    engine.run_once()
+    assert scheduler_module.capture_timeline.call_count == 2
+    assert accuracy_jobs.job(2026, "espn:123", "timeline")["week"] == 10
+    assert accuracy_jobs.job(2026, "weekly", "timeline") is None
+    clock[0] = KICKOFF + timedelta(hours=9)
+    engine.run_once()
+    assert scheduler_module.capture_timeline.call_count == 2
 
 
 def test_window_is_pregame_only_and_skips_unknown_times_and_playoffs():

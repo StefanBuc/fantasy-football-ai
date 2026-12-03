@@ -1,0 +1,62 @@
+import { useState } from 'react'
+import type { MatchupObservation } from '../types/api'
+
+const timeLabel = (iso: string) => new Date(iso).toLocaleString(undefined, {
+  weekday: 'short', hour: 'numeric', minute: '2-digit',
+})
+
+export function MatchupTimeline({ home, away, points, finished }: {
+  home: string; away: string; points?: MatchupObservation[] | null; finished: boolean
+}) {
+  const [selection, setSelection] = useState<number | null>(null)
+  const panel = 'mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6'
+  if (!points?.length) return <section className={panel}>
+    <h2 className="font-black text-slate-950">Win-chance timeline</h2>
+    <p className="mt-1 text-sm text-slate-500">{points == null ? 'History is unavailable.' : finished
+      ? 'No live snapshots were recorded for this matchup.' : 'The first point appears after the worker records live odds for this matchup.'}</p>
+  </section>
+
+  const index = Math.min(selection ?? points.length - 1, points.length - 1)
+  const selected = points[index]
+  const times = points.map(p => Date.parse(p.checked_at))
+  const span = times[times.length - 1] - times[0]
+  const x = (i: number) => span ? 6 + 588 * (times[i] - times[0]) / span : 300
+  const y = (pct: number) => 106 - pct
+  const gap = (i: number) => i === 0 || times[i] - times[i - 1] > 15 * 60_000
+  const series = [{ name: away, pct: 'away_pct', score: 'away_score', color: 'text-emerald-600 dark:text-emerald-300' },
+    { name: home, pct: 'home_pct', score: 'home_score', color: 'text-sky-600 dark:text-sky-300' }] as const
+  const tied = selected.final && selected.home_pct === 0 && selected.away_pct === 0
+  return <section className={panel}>
+    <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <h2 className="font-black text-slate-950">Win-chance timeline</h2>
+      <p className="text-xs text-slate-500">{timeLabel(selected.checked_at)}{selected.final && (tied ? ' · Final tie' : ' · Final')}</p>
+    </div>
+    <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2">
+      {series.map(s => <div key={s.pct}>
+        <dt className={`text-xs font-bold ${s.color}`}>{s.name}</dt>
+        <dd className="text-sm tabular-nums"><strong>{selected[s.pct].toFixed(1)}%</strong> · {selected[s.score].toFixed(1)} pts</dd>
+      </div>)}
+    </dl>
+    <div className="mt-3 grid grid-cols-[2.2rem_1fr] gap-1">
+      <div className="flex flex-col justify-between py-1 text-right text-[10px] text-slate-500"><span>100%</span><span>50%</span><span>0%</span></div>
+      <svg viewBox="0 0 600 112" preserveAspectRatio="none" className="h-28 w-full" role="img"
+        aria-label={`Recorded win chances for ${away} and ${home}. ${points.length} observations.`}>
+        {[0, 50, 100].map(pct => <line key={pct} x1="6" x2="594" y1={y(pct)} y2={y(pct)} stroke="currentColor" className="text-slate-200 dark:text-slate-700" />)}
+        <line x1={x(index)} x2={x(index)} y1="4" y2="108" stroke="currentColor" strokeDasharray="3 3" className="text-slate-400" />
+        {series.map(s => <g key={s.pct} className={s.color}>
+          <path d={points.map((p, i) => `${gap(i) ? 'M' : 'L'}${x(i)} ${y(p[s.pct])}`).join(' ')}
+            fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+          {points.map((p, i) => (i === index || gap(i)) && <circle key={p.checked_at} cx={x(i)} cy={y(p[s.pct])} r={i === index ? 3 : 2} fill="currentColor" />)}
+        </g>)}
+      </svg>
+    </div>
+    <div className="ml-10 flex justify-between gap-3 text-xs text-slate-500"><span>{timeLabel(points[0].checked_at)}</span>
+      {points.length > 1 && <span>{timeLabel(points[points.length - 1].checked_at)}</span>}</div>
+    {points.length > 1 && <label className="mt-3 flex items-center gap-3 text-xs font-semibold text-slate-500">
+      Inspect snapshot
+      <input type="range" min={0} max={points.length - 1} value={index} aria-valuetext={timeLabel(selected.checked_at)}
+        onChange={event => { const i = Number(event.target.value); setSelection(i === points.length - 1 ? null : i) }}
+        className="min-w-0 flex-1 accent-emerald-600" />
+    </label>}
+  </section>
+}

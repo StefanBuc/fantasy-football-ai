@@ -54,6 +54,16 @@ export function teamScoreDisplay(players: RosterProjection[], live: Map<number, 
   variances?: Record<number, number>, officialPoints?: number | null) {
   const starters = players.filter((player) => isMatchupStarter(player.lineup_slot))
   const scores = starters.map((player) => scoreDisplay(player, live.get(player.espn_id)))
+  const counts = { playing: 0, upcoming: 0, final: 0, bye: 0, out: 0, postponed: 0, unknown: 0 }
+  for (const [i, score] of scores.entries()) {
+    if (score.bye) counts.bye++
+    else if (score.state === 'final') counts.final++
+    else if (score.state === 'postponed') counts.postponed++
+    else if (starters[i].availability === 'unavailable') counts.out++
+    else if (score.state === 'live') counts.playing++
+    else if (score.remaining === 1) counts.upcoming++
+    else counts.unknown++
+  }
   const started = scores.some((score) => score.started)
   const currentPoints = currentRosterPoints(scores, officialPoints)
   const actual = started ? currentPoints : null
@@ -70,7 +80,7 @@ export function teamScoreDisplay(players: RosterProjection[], live: Map<number, 
     }
     remainingVariance += score.remaining * variance
   }
-  return { started,
+  return { started, counts,
     projectedFinal, remainingVariance,
     actual, currentPoints,
     prediction: scores.length > 0 && scores.every((score) => score.prediction !== null || score.bye)

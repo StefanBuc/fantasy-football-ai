@@ -1,6 +1,7 @@
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
 import { RosterPosition, TeamAvatar } from './RosterLayout'
 import { ProjectionFreshness } from './ProjectionFreshness'
+import { MatchupTimeline } from './MatchupTimeline'
 import { viewCache, viewKey } from '../lib/viewCache'
 import { PlayerScore, LiveScoreNote } from './PlayerScore'
 import { useLiveScores } from '../lib/useLiveScores'
@@ -281,7 +282,7 @@ export function MatchupView({
   const [scoreboardState, setScoreboardState] = useState<{
     key: string; data: ScoreboardResponse | null; error: string | null
   } | null>(null)
-  const scoreboardKey = JSON.stringify([connectionMode, league.league_id, league.season, week])
+  const scoreboardKey = JSON.stringify([connectionMode, league.league_id, league.season, week, selectedTeamId])
   const currentScoreboard = scoreboardState?.key === scoreboardKey ? scoreboardState : null
 
   useEffect(() => {
@@ -291,7 +292,7 @@ export function MatchupView({
       if (pending || document.hidden) return
       pending = true
       try {
-        const data = await getScoreboard({ league_id: league.league_id, season: league.season, week }, connectionMode)
+        const data = await getScoreboard({ league_id: league.league_id, season: league.season, week }, connectionMode, selectedTeamId)
         if (!cancelled) setScoreboardState({ key: scoreboardKey, data, error: null })
       } catch (caught) {
         if (!cancelled) setScoreboardState((previous) => ({
@@ -312,7 +313,7 @@ export function MatchupView({
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', visible)
     }
-  }, [connectionMode, league.league_id, league.season, week, scoreboardKey])
+  }, [connectionMode, league.league_id, league.season, week, selectedTeamId, scoreboardKey])
 
   const loadMatchup = useCallback(async (refresh = false) => {
     const version = ++requestVersion.current
@@ -359,9 +360,10 @@ export function MatchupView({
 
   const live = useLiveScores(league.league_id, league.season, week, connectionMode,
     matchup?.week === week ? [...matchup.home.players, ...matchup.away.players] : [])
-  const game = !currentScoreboard?.error && currentScoreboard?.data?.week === matchup?.week
+  const selectedGame = currentScoreboard?.data?.week === matchup?.week
     ? currentScoreboard?.data?.scoreboard.find((entry) => entry.home_team_id === matchup?.home.team_id
       && entry.away_team_id === matchup?.away.team_id) : undefined
+  const game = currentScoreboard?.error ? undefined : selectedGame
   const home = teamScoreDisplay(matchup?.home.players ?? [], live.scores, matchup?.starter_variances, game?.home_score)
   const away = teamScoreDisplay(matchup?.away.players ?? [], live.scores, matchup?.starter_variances, game?.away_score)
   const inPlay = home.started || away.started
@@ -497,6 +499,12 @@ export function MatchupView({
                   <div className="mt-auto">
                     <p className="text-4xl font-black tracking-tight text-lime-300 tabular-nums sm:text-5xl">{points(inPlay ? score.actual : pregame)}</p>
                     <p className="mt-1 text-xs font-bold text-slate-300">{inPlay ? score.final ? 'Final · ESPN' : score.started ? 'Live · ESPN' : 'Yet to play' : 'AI pregame projection'}</p>
+                    <p className="mt-2 text-xs leading-5 text-slate-200" aria-label="Starter status">
+                      {[`${score.counts.playing} playing`, `${score.counts.upcoming} yet to play`, `${score.counts.final} final`,
+                        score.counts.bye && `${score.counts.bye} on bye`, score.counts.out && `${score.counts.out} out`,
+                        score.counts.postponed && `${score.counts.postponed} postponed`,
+                        score.counts.unknown && `${score.counts.unknown} status unknown`].filter(Boolean).join(' · ')}
+                    </p>
                   </div>
                 </div>
               ))}
@@ -531,6 +539,9 @@ export function MatchupView({
               </details>
             </div>
           </section>
+          <MatchupTimeline key={`${matchup.league_id}-${matchup.season}-${matchup.week}-${matchup.home.team_id}-${matchup.away.team_id}`}
+            home={matchup.home.team_name} away={matchup.away.team_name} points={selectedGame?.timeline ?? matchup.timeline}
+            finished={finished} />
         </>
       )}
       {scoreboardGames.length > 0 && (

@@ -9,6 +9,7 @@ from filelock import FileLock
 import pandas as pd
 
 from app.services.prediction_history import prediction_history, utc_now
+from app.services.matchup_timeline import INTERVAL as TIMELINE_INTERVAL
 from app.services.performance import logger
 from app.config.espn_config import get_local_espn_config, local_espn_api_enabled
 
@@ -82,8 +83,9 @@ class AccuracyJobs:
             connection.execute("""UPDATE accuracy_jobs SET state='error',last_finished_at=?,
                 last_error=CASE WHEN kind='capture' THEN
                     'Capture was interrupted; it will retry if a game is still upcoming.'
-                    WHEN kind IN ('precompute','preview') THEN 'Cache warmup was interrupted; it will retry.' ELSE
-                    'Results sync was interrupted; it will retry when eligible.' END,
+                    WHEN kind IN ('precompute','preview') THEN 'Cache warmup was interrupted; it will retry.'
+                    WHEN kind='timeline' THEN 'Live matchup capture was interrupted; it will retry during games.'
+                    ELSE 'Results sync was interrupted; it will retry when eligible.' END,
                 next_run_at=? WHERE state='running'""", (now.isoformat(), now.isoformat()))
 
     def job(self, season, scope, kind):
@@ -115,7 +117,7 @@ class AccuracyJobs:
 
     def finish(self, season, scope, kind, now, *, result=None, error=None):
         interval = (RETRY_INTERVAL if error else PRECOMPUTE_INTERVAL if kind in {"precompute", "preview"}
-                    else CAPTURE_INTERVAL if kind == "capture" else SYNC_INTERVAL)
+                    else CAPTURE_INTERVAL if kind == "capture" else TIMELINE_INTERVAL if kind == "timeline" else SYNC_INTERVAL)
         with self.connect() as connection:
             self.prepare(connection)
             connection.execute("""UPDATE accuracy_jobs SET state=?,last_finished_at=?,

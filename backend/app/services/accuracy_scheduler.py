@@ -22,6 +22,7 @@ from app.services.projection_types import PlayerProjectionRequest
 from app.services.performance import logger, timed_stage
 from app.services.public_preview import prepare_public_preview
 from app.services.nfl_schedule import load_schedules
+from app.services.matchup_timeline import capture_timeline
 
 
 def capture_windows(schedule, season, now):
@@ -64,6 +65,18 @@ def precompute_week(schedule, season, now):
     recent = sorted((kickoff, week) for kickoff, week in games
                     if now - timedelta(days=1) <= kickoff <= now)
     return recent[-1][1] if recent else None
+
+
+def live_week(schedule, season, now):
+    if schedule is None or not {"season", "week"}.issubset(schedule.columns):
+        return None
+    # Poll through overtime and delayed finishes. ESPN supplies the actual game state.
+    recent = [(kickoff, int(week))
+              for week in schedule.loc[schedule.season == season, "week"].dropna().unique()
+              if 1 <= int(week) <= 18
+              for _, kickoff, _ in game_times(schedule, season, int(week)).values()
+              if now - timedelta(hours=8) <= kickoff <= now]
+    return max(recent)[1] if recent else None
 
 
 def capture_weekly(service, season, week, teams, schedule):
@@ -274,6 +287,15 @@ class AccuracyScheduler:
                         return capture_weekly(service, season, week, teams, schedule)
                     return capture_league(service, target, week, schedule, config)
                 self.execute(season, scope, "capture", capture, week)
+
+        live = live_week(schedule, season, self.clock()) if len(targets) > 1 else None
+        if live is not None:
+            for target in targets:
+                if self.stopped.is_set():
+                    return
+                if target["mode"] != "weekly" and accuracy_jobs.due(season, target["scope"], "timeline", self.clock(), live):
+                    self.execute(season, target["scope"], "timeline", lambda target=target: capture_timeline(
+                        self.service(season), target, live, config), live)
 
         result_sources = {}
         for group in accuracy_jobs.recent_groups(self.clock()):

@@ -26,9 +26,10 @@ const API_BASE_URL = (
   import.meta.env?.VITE_API_BASE_URL ?? ''
 ).replace(/\/$/, '')
 
-export function getScoreboard(input: LeaguePlayersInput, mode: 'public' | 'local'): Promise<ScoreboardResponse> {
+export function getScoreboard(input: LeaguePlayersInput, mode: 'public' | 'local', timelineTeamId?: number): Promise<ScoreboardResponse> {
+  const path = mode === 'local' ? '/api/espn/local/scoreboard' : '/api/espn/scoreboard'
   return postJson<ScoreboardResponse>(
-    mode === 'local' ? '/api/espn/local/scoreboard' : '/api/espn/scoreboard',
+    timelineTeamId === undefined ? path : `${path}?timeline_team_id=${timelineTeamId}`,
     mode === 'local' ? { week: input.week } : input,
   )
 }

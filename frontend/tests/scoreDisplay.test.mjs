@@ -13,6 +13,15 @@ const player = { predicted_points: 20, pregame_predicted_points: 18, prediction_
 const live = { espn_id: 501, game_state: 'live', live_points: 4.2, prediction_saved: true,
   pregame_predicted_points: 18, kickoff_at: player.kickoff_at, game_detail: 'Q2 3:20' }
 
+test('progress counts distinguish starter states and exclude all reserve slots', () => {
+  const states = ['live', 'pregame', 'final', 'bye', 'pregame', 'postponed', 'unknown', 'live', 'final']
+  const roster = states.map((_, i) => ({ ...player, espn_id: i, kickoff_at: null,
+    availability: i === 4 ? 'unavailable' : 'healthy', lineup_slot: i === 7 ? 'BE' : i === 8 ? 'IR' : 'WR' }))
+  const scores = new Map(states.map((state, i) => [i, { ...live, kickoff_at: null, game_state: state }]))
+  assert.deepEqual(teamScoreDisplay(roster, scores).counts,
+    { playing: 1, upcoming: 1, final: 1, bye: 1, out: 1, postponed: 1, unknown: 1 })
+})
+
 test('pregame range surrounds the saved projection; live points replace it after kickoff', () => {
   const pregame = scoreDisplay(player, undefined, Date.parse('2026-11-08T17:00:00Z'))
   assert.equal(pregame.started, false)

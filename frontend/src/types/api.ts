@@ -78,7 +78,17 @@ export type TeamProjectionResponse = {
   players: RosterProjection[]
 }
 
+export type MatchupObservation = {
+  checked_at: string
+  home_score: number
+  away_score: number
+  home_pct: number
+  away_pct: number
+  final: boolean
+}
+
 export type ScoreboardMatchup = {
+  timeline?: MatchupObservation[] | null
   home_team_id: number
   home_team_name: string
   home_score: number | null
@@ -95,6 +105,7 @@ export type ScoreboardResponse = {
 }
 
 export type MatchupResponse = {
+  timeline?: MatchupObservation[] | null
   opponents_by_team?: Record<string, number | null>
   scoreboard?: ScoreboardMatchup[]
   home_win_pct: number | null

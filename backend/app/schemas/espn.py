@@ -227,6 +227,15 @@ class OptimizedLineupResponse(BaseModel):
     notes: list[str]
 
 
+class MatchupObservation(BaseModel):
+    checked_at: datetime
+    home_score: float
+    away_score: float
+    home_pct: float = Field(ge=0, le=100)
+    away_pct: float = Field(ge=0, le=100)
+    final: bool
+
+
 class ESPNScoreboardMatchup(BaseModel):
     home_team_id: int
     home_team_name: str
@@ -234,6 +243,7 @@ class ESPNScoreboardMatchup(BaseModel):
     away_team_id: int
     away_team_name: str
     away_score: float | None
+    timeline: list[MatchupObservation] | None = None
 
 
 class ESPNScoreboardResponse(BaseModel):
@@ -251,6 +261,7 @@ class PregameMatchupSnapshot(BaseModel):
 
 
 class ESPNMatchupResponse(BaseModel):
+    timeline: list[MatchupObservation] | None = None
     opponents_by_team: dict[int, int | None] = Field(default_factory=dict)
     scoreboard: list[ESPNScoreboardMatchup] = Field(default_factory=list)
     home_win_pct: float | None = Field(default=None, ge=0, le=100)
