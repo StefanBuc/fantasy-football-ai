@@ -79,6 +79,7 @@ export type TeamProjectionResponse = {
 }
 
 export type MatchupObservation = {
+  scoring_basis?: string
   checked_at: string
   home_score: number
   away_score: number
@@ -112,7 +113,7 @@ export type MatchupResponse = {
   away_win_pct: number | null
   win_probability_note: string
   starter_variances?: Record<number, number>
-  pregame_snapshot?: { home_points: number; away_points: number; home_win_pct: number; away_win_pct: number } | null
+  pregame_snapshot?: { scoring_basis?: string; home_points: number; away_points: number; home_win_pct: number; away_win_pct: number } | null
   league_id: number
   league_name: string
   season: number
@@ -244,6 +245,7 @@ export type AccuracyRecord = {
   range_result: 'pending' | 'unavailable' | 'below' | 'inside' | 'above'
   espn_predicted_points: number | null
   espn_recorded_at: string | null
+  scoring_basis?: string
   espn_error: number | null
   roster_category: Exclude<AccuracyRosterCategory, 'unknown'> | null
   roster_recorded_at: string | null

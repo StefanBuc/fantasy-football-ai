@@ -29,10 +29,10 @@ test('coverage and ESPN comparisons explain denominators, scoring, and forecast 
   const markup=render({...empty,
     range_coverage:{...empty.range_coverage,count:4,inside:2,below:1,above:1,coverage_pct:50,average_width:12},
     error_distribution:{...empty.error_distribution,count:10,within_two_pct:20,within_five_pct:60,within_ten_pct:90},
-    espn_comparison:{...empty.espn_comparison,count:2,ai_mae:4,espn_mae:3,mae_improvement:-1,ai_closer:1,espn_closer:1},
+    espn_comparison:{...empty.espn_comparison,scoring:'ESPN league points for league forecasts.',count:2,ai_mae:4,espn_mae:3,mae_improvement:-1,ai_closer:1,espn_closer:1},
   })
   for(const text of ['50.0%','2 inside / 4 graded','12.00 pts','80% coverage','-1.00 pts',
-    'same players, same scoring','exactly the same 2 results','custom-scoring league','scoring rules for kickers and defenses',
+    'same players, same scoring','exactly the same 2 results','ESPN league points for league forecasts.',
     'Only ESPN forecasts observed before kickoff','rows on other pages'])assert.ok(markup.includes(text),text)
 })
 

@@ -66,7 +66,11 @@ def test_anonymous_read_is_fast_readonly_and_does_not_load_models_or_accounts(se
 def test_forecasts_persist_and_only_publish_fixed_nfl_wide_players(setup):
     assert setup.prepare() == {"saved_count": 3}
     with prediction_history.connect() as db:
-        db.execute("""INSERT INTO predictions SELECT 'espn:secret',season,week,player_id,player_name,position,
+        db.execute("""INSERT INTO predictions (scope,season,week,player_id,player_name,position,
+            team,opponent_team,predicted_points,projection_method,model_version,model_revision,generated_at,recorded_at,
+            kickoff,actual_points,actual_updated_at,floor_points,ceiling_points,range_note,range_revision,
+            espn_predicted_points,espn_scoring,espn_recorded_at,roster_category,roster_recorded_at)
+            SELECT 'espn:secret',season,week,player_id,player_name,position,
             team,opponent_team,9999,projection_method,model_version,model_revision,generated_at,recorded_at,
             kickoff,actual_points,actual_updated_at,floor_points,ceiling_points,range_note,range_revision,
             espn_predicted_points,espn_scoring,espn_recorded_at,roster_category,roster_recorded_at

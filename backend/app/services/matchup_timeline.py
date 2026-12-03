@@ -7,7 +7,8 @@ import sqlite3
 from statistics import NormalDist
 
 from app.services.lineup_optimizer import BENCH_SLOTS
-from app.services.prediction_history import prediction_history
+from app.services.prediction_history import prediction_history, ensure_matchup_scoring_column
+from app.services.league_scoring import LEAGUE_SCORING
 
 
 INTERVAL = timedelta(minutes=5)
@@ -98,6 +99,7 @@ def prepare(db):
         bucket INTEGER, observed TEXT NOT NULL, home_score REAL, away_score REAL,
         home_pct REAL, away_pct REAL, final INTEGER,
         PRIMARY KEY(league, season, week, home, away, bucket))""")
+    ensure_matchup_scoring_column(db, "matchup_timeline")
 
 
 def save_points(league_id, season, week, checked_at, points):
@@ -114,8 +116,8 @@ def save_points(league_id, season, week, checked_at, points):
                     ORDER BY bucket DESC LIMIT 1""", key).fetchone()
                 if previous and tuple(previous) == point:
                     continue
-            saved += db.execute("INSERT OR IGNORE INTO matchup_timeline VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                                (*key, bucket, checked_at.isoformat(), *point)).rowcount
+            saved += db.execute("INSERT OR IGNORE INTO matchup_timeline VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                                (*key, bucket, checked_at.isoformat(), *point, LEAGUE_SCORING)).rowcount
     return saved
 
 
@@ -123,7 +125,7 @@ def history(league_id, season, week, home, away):
     try:
         with prediction_history.connect() as db:
             prepare(db)
-            rows = db.execute("""SELECT observed AS checked_at,home_score,away_score,home_pct,away_pct,final
+            rows = db.execute("""SELECT observed AS checked_at,home_score,away_score,home_pct,away_pct,final,scoring_basis
                 FROM matchup_timeline WHERE league=? AND season=? AND week=? AND home=? AND away=?
                 ORDER BY bucket""", (league_id, season, week, home, away))
             return [dict(row) for row in rows]

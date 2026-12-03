@@ -51,6 +51,7 @@ from app.services.weekly_projection_service import (
 from app.services.projection_registry import projection_services
 from app.services.prediction_history import record_predictions
 from app.services.espn_benchmark import espn_benchmark
+from app.services.league_scoring import scoring_fields, scoring_lines
 from app.services.roster_tracking import roster_category
 from app.services.accuracy_jobs import register_league_tracking
 from app.services.score_presentation import prediction_display
@@ -376,6 +377,10 @@ def project_league_players(
         for player in players
     )
 
+    lines = scoring_lines(league, player_sources_by_id, season)
+    league_values = {p.espn_id: scoring_fields(lines[p.espn_id], week,
+        getattr(league, "current_week", week), p.base_predicted_points, p.is_on_bye or p.availability == "unavailable")
+        for p in players}
     saved = record_predictions(
         service, season=season, week=week, scope=f"espn:{league_id}",
         generated_at=pool.generated_at,
@@ -385,6 +390,8 @@ def project_league_players(
             "player_name": player.player_name, "position": player.position,
             "team": player.team, "opponent_team": player.opponent_team,
             "predicted_points": player.predicted_points,
+            "espn_id": player.espn_id,
+            **league_values[player.espn_id],
             "projection_method": player.projection_method,
             "availability": player.availability,
             "roster_category": roster_category(
@@ -395,7 +402,7 @@ def project_league_players(
     )
 
     players = [ESPNLeaguePlayerResponse(**item) for item in prediction_display(
-        service, season, week, f"espn:{league_id}", [player.model_dump() for player in players],
+        service, season, week, f"espn:{league_id}", [{**p.model_dump(), **league_values[p.espn_id]} for p in players],
         schedule=history_schedule,
     )]
     return ESPNLeaguePlayersResponse(
@@ -933,23 +940,23 @@ def build_team_projection_response(
             )
         )
 
-    projected_count = sum(
-        player.status == "projected"
-        for player in players
-    )
-
+    lines = scoring_lines(league, current_players, season)
+    league_values = {p.espn_id: scoring_fields(lines.get(p.espn_id, {}), week,
+        getattr(league, "current_week", week), p.base_predicted_points, p.is_on_bye or p.availability == "unavailable")
+        for p in players}
     record_predictions(
         service, season=season, week=week, scope=f"espn:{league_id}",
         generated_at=cached_projection.generated_at,
-        samples=[{**player.model_dump(), **espn_benchmark(current_players.get(player.espn_id), week),
+        samples=[{**player.model_dump(), **league_values[player.espn_id], **espn_benchmark(current_players.get(player.espn_id), week),
                   "roster_category": roster_category(getattr(current_players.get(player.espn_id), "lineupSlot", None))}
                  for player in players
                  if player.status == "projected" and not player.is_on_bye],
     )
 
     players = [ESPNRosterProjectionResponse(**item) for item in prediction_display(
-        service, season, week, f"espn:{league_id}", [player.model_dump() for player in players],
+        service, season, week, f"espn:{league_id}", [{**p.model_dump(), **league_values[p.espn_id]} for p in players],
     )]
+    projected_count = sum(player.status == "projected" for player in players)
     return ESPNTeamProjectionResponse(
         league_id=league_id,
         league_name=str(league.settings.name),
@@ -1026,12 +1033,13 @@ def trade_week_profiles(league, league_id, season, week, service):
     profiles = {}
     for team in league.teams:
         raw = {int(player.playerId): player for player in team.roster}
+        lines = scoring_lines(league, raw, season)
         players = []
         for item in projection.team_projections.get(int(team.team_id), ()):
             source = raw.get(item.espn_id)
             injury = normalize_injury_status(getattr(source, "injuryStatus", None))
             availability = classify_availability(injury)
-            players.append(OptimizerPlayer(
+            player = OptimizerPlayer(
                 espn_id=item.espn_id, player_id=item.player_id, player_name=item.player_name,
                 position=item.position, team=item.team, opponent_team=item.opponent_team,
                 current_slot=str(getattr(source, "lineupSlot", item.lineup_slot) or "BE"),
@@ -1039,9 +1047,11 @@ def trade_week_profiles(league, league_id, season, week, service):
                 status=item.status, projection_method=item.projection_method,
                 predicted_points=0.0 if item.is_on_bye or availability == "unavailable" else item.predicted_points,
                 is_on_bye=item.is_on_bye, availability=availability, injury_status=injury,
-            ))
+            )
+            players.append({**player.model_dump(), **scoring_fields(lines.get(item.espn_id, {}), week,
+                getattr(league, "current_week", week), item.predicted_points, item.is_on_bye or availability == "unavailable")})
         profiles[int(team.team_id)] = [OptimizerPlayer(**item) for item in prediction_display(
-            service, season, week, f"espn:{league_id}", [p.model_dump() for p in players])]
+            service, season, week, f"espn:{league_id}", players)]
     return profiles
 
 

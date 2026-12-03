@@ -227,7 +227,8 @@ def test_local_trade_endpoints_retain_existing_access_guard(monkeypatch):
 
 
 def test_trade_week_adapter_reuses_model_cache_without_writing_hypothetical_history(monkeypatch):
-    raw = SimpleNamespace(playerId=1, eligibleSlots=['QB'], lineupSlot='QB', injuryStatus='ACTIVE')
+    raw = SimpleNamespace(playerId=1, position='QB', eligibleSlots=['QB'], lineupSlot='QB', injuryStatus='ACTIVE',
+                          stats={13: {"projected_points": 14, "projected_breakdown": {"passingYards": 250}}})
     league = SimpleNamespace(teams=[SimpleNamespace(team_id=1, roster=[raw])])
     item = SimpleNamespace(espn_id=1, player_id='nfl-1', player_name='Player 1', position='QB', team='BUF',
         opponent_team='MIA', lineup_slot='QB', predicted_points=20, status='projected', projection_method='model', is_on_bye=False)
@@ -237,10 +238,8 @@ def test_trade_week_adapter_reuses_model_cache_without_writing_hypothetical_hist
     monkeypatch.setattr(espn.projection_cache, 'get_or_create', cache)
     writer = Mock(side_effect=AssertionError('Never save hypothetical values'))
     monkeypatch.setattr(espn, 'record_predictions', writer)
-    monkeypatch.setattr(espn, 'prediction_display', lambda *args: [
-        {**p, 'kickoff_at': FUTURE} for p in args[4]])
     profiles = espn.trade_week_profiles(league, 123, 2026, 13, SimpleNamespace(generation='v1'))
-    assert profiles[1][0].predicted_points == 20
+    assert profiles[1][0].predicted_points == 24
     assert profiles[1][0].eligible_slots == ['QB']
     cache.assert_called_once()
     writer.assert_not_called()

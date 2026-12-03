@@ -88,6 +88,11 @@ def espn_benchmark(player, week):
     stats = entry.get("projected_breakdown") if isinstance(entry, dict) else None
     if not isinstance(stats, dict):
         return {}
+    points = app_points(position, stats)
+    return {"espn_predicted_points": points, "espn_scoring": SCORING_BY_POSITION[position]} if points is not None else {}
+
+
+def app_points(position, stats):
     try:
         if position == "K":
             points = kicker_points(stats)
@@ -95,8 +100,8 @@ def espn_benchmark(player, week):
             points = defense_points(stats)
         else:
             if not any(key in stats for key in ("passingYards", "rushingYards", "receivingYards", "receivingReceptions")):
-                return {}
+                return None
             points = sum(weight * float(stats[key]) for key, weight in WEIGHTS.items() if key in stats)
     except (KeyError, TypeError, ValueError, OverflowError):
-        return {}
-    return {"espn_predicted_points": points, "espn_scoring": SCORING_BY_POSITION[position]} if math.isfinite(points) else {}
+        return None
+    return points if math.isfinite(points) else None

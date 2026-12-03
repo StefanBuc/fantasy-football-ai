@@ -32,7 +32,7 @@ export function PlayerScore({ player, live, showLiveProjection }: Props) {
 
 export function LiveScoreNote({ data, error }: { data: LiveScoreResponse | null; error: string | null }) {
   return <div className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">
-    <p>{data?.note ?? 'Live scores use ESPN league scoring; AI predictions use full PPR and app K/DST rules. Estimated floor/ceiling values are not limits or guarantees.'}</p>
+    <p>{data?.note ?? 'Live scores and new forecasts use ESPN league points.'}</p>
     {data && <p>Score feed checked {new Date(data.checked_at).toLocaleTimeString()}. Updates every 30 seconds while this page is visible.</p>}
     {error && <p role="status" className="font-bold text-amber-700 dark:text-amber-300">Live updates unavailable. {data ? 'Showing the last received scores; they may be stale.' : error}</p>}
   </div>

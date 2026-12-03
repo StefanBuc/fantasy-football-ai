@@ -15,19 +15,63 @@ from app.services.projection_ranges import estimate_range
 from app.services.espn_benchmark import SCORING_BY_POSITION
 from app.services.kicker_identity import normalize_kicker_name
 from app.services.accuracy_insights import insights, range_result, paired
+from app.services.league_scoring import LEAGUE_SCORING, RANGE_NOTE
 
 
 SCORING = "Full PPR for QB/RB/WR/TE; app K/DST scoring (not custom ESPN scoring)."
 BENCHMARK_GAME_FIELDS = ("week", "position", "player_id", "team", "opponent_team", "kickoff")
+LEAGUE_HISTORY_NOTE = ("New league forecasts are graded against ESPN's final points in this league. "
+                      "Older forecasts retain their original app scoring.")
+
+
+def scored_row(row):
+    """Expose league values together. Original app benchmarks remain available to NFL-wide history."""
+    row["scoring_basis"] = "app"
+    points = row.get("league_points")
+    if points is None:
+        return row
+    for field in ("floor_points", "ceiling_points"):
+        if row[field] is not None:
+            row[field] = points + (row[field] - row["predicted_points"]) * row["league_scale"]
+    if row["floor_points"] is not None:
+        row["range_note"] = RANGE_NOTE
+    row.update(predicted_points=points, scoring_basis=LEAGUE_SCORING, espn_scoring=LEAGUE_SCORING,
+               espn_predicted_points=row["league_benchmark"], espn_recorded_at=row["league_benchmark_at"])
+    return row
 
 
 def utc_now():
     return datetime.now(timezone.utc)
 
 
+def ensure_matchup_scoring_column(db, table):
+    """Tag observations from before league scoring was introduced."""
+    def has_column():
+        return any(row[1] == "scoring_basis" for row in db.execute(f"PRAGMA table_info({table})"))
+    if not has_column():
+        try:
+            db.execute(f"ALTER TABLE {table} ADD COLUMN scoring_basis TEXT NOT NULL DEFAULT 'app'")
+        except sqlite3.OperationalError:
+            if not has_column():
+                raise
+
+
 def normalize_team(team):
     value = str(team or "").upper().removeprefix("TEAM:")
     return {"LAR": "LA", "WSH": "WAS"}.get(value, value)
+
+
+def frozen_player(rows, position, player_id, team, espn_id):
+    team = normalize_team(team)
+    key = normalize_team(player_id) if position == "DST" else str(player_id)
+    row = rows.get((position, key))
+    if row is None and position == "K":
+        legacy = rows.get((position, f"TEAM:{team}"))
+        if legacy and espn_id is not None and legacy.get("league_espn_id") == espn_id:
+            row = legacy
+    if row and row["team"] == team and row.get("league_espn_id") in (None, espn_id):
+        return row
+    return None
 
 
 def game_times(schedule, season, week):
@@ -76,7 +120,9 @@ class PredictionHistory:
             range_columns = {"floor_points": "REAL", "ceiling_points": "REAL",
                              "range_note": "TEXT", "range_revision": "TEXT",
                              "espn_predicted_points": "REAL", "espn_scoring": "TEXT", "espn_recorded_at": "TEXT",
-                             "roster_category": "TEXT", "roster_recorded_at": "TEXT"}
+                             "roster_category": "TEXT", "roster_recorded_at": "TEXT",
+                             "league_points": "REAL", "league_scale": "REAL", "league_espn_id": "INTEGER",
+                             "league_benchmark": "REAL", "league_benchmark_at": "TEXT"}
             existing = {row[1] for row in connection.execute("PRAGMA table_info(predictions)")}
             if not set(range_columns).issubset(existing):
                 with connection:
@@ -133,7 +179,10 @@ class PredictionHistory:
                                   range_note="Range unavailable for an availability-adjusted projection.")
                 espn_points = sample.get("espn_predicted_points")
                 scoring = SCORING_BY_POSITION[position]
-                has_espn = (sample.get("espn_scoring") == scoring and isinstance(espn_points, (int, float))
+                standardized = sample.get("standard_benchmark")
+                if standardized is not None:
+                    espn_points = standardized
+                has_espn = ((standardized is not None or sample.get("espn_scoring") == scoring) and isinstance(espn_points, (int, float))
                             and math.isfinite(espn_points))
                 if has_espn:
                     # A cached AI generation may be older than the archived AI.
@@ -165,13 +214,16 @@ class PredictionHistory:
                     float(espn_points) if has_espn else None, scoring if has_espn else None,
                     now.isoformat() if has_espn else None,
                     category, now.isoformat() if category is not None else None,
+                    sample.get("league_points"), sample.get("league_scale"), sample.get("espn_id") if "league_points" in sample else None,
+                    sample.get("league_benchmark"), now.isoformat() if sample.get("league_benchmark") is not None else None,
                 )
                 cursor = connection.execute("""INSERT INTO predictions (
                     scope, season, week, player_id, player_name, position, team, opponent_team,
                     predicted_points, projection_method, model_version, model_revision,
                     generated_at, recorded_at, kickoff, floor_points, ceiling_points, range_note, range_revision,
-                    espn_predicted_points, espn_scoring, espn_recorded_at, roster_category, roster_recorded_at)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    espn_predicted_points, espn_scoring, espn_recorded_at, roster_category, roster_recorded_at,
+                    league_points,league_scale,league_espn_id,league_benchmark,league_benchmark_at)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                     ON CONFLICT(scope,season,week,position,player_id) DO UPDATE SET
                         player_name=excluded.player_name, team=excluded.team,
                         opponent_team=excluded.opponent_team,
@@ -182,6 +234,12 @@ class PredictionHistory:
                         kickoff=excluded.kickoff, floor_points=excluded.floor_points,
                         ceiling_points=excluded.ceiling_points, range_note=excluded.range_note,
                         range_revision=excluded.range_revision,
+                        league_points=excluded.league_points, league_scale=excluded.league_scale,
+                        league_espn_id=excluded.league_espn_id,
+                        league_benchmark=CASE WHEN excluded.league_benchmark IS NULL AND predictions.kickoff=excluded.kickoff
+                            AND predictions.team=excluded.team THEN predictions.league_benchmark ELSE excluded.league_benchmark END,
+                        league_benchmark_at=CASE WHEN excluded.league_benchmark IS NULL AND predictions.kickoff=excluded.kickoff
+                            AND predictions.team=excluded.team THEN predictions.league_benchmark_at ELSE excluded.league_benchmark_at END,
                         espn_predicted_points=CASE WHEN predictions.team=excluded.team AND predictions.opponent_team=excluded.opponent_team
                             AND predictions.kickoff=excluded.kickoff THEN predictions.espn_predicted_points ELSE excluded.espn_predicted_points END,
                         espn_scoring=CASE WHEN predictions.team=excluded.team AND predictions.opponent_team=excluded.opponent_team
@@ -193,9 +251,19 @@ class PredictionHistory:
                         roster_recorded_at=CASE WHEN predictions.team=excluded.team AND predictions.opponent_team=excluded.opponent_team
                             AND predictions.kickoff=excluded.kickoff THEN predictions.roster_recorded_at ELSE excluded.roster_recorded_at END
                     WHERE predictions.kickoff > excluded.recorded_at
+                        AND (predictions.league_points IS NULL OR excluded.league_points IS NOT NULL OR predictions.kickoff!=excluded.kickoff)
                         AND predictions.generated_at <= excluded.generated_at
                         AND predictions.actual_points IS NULL""", values)
-                saved += cursor.rowcount
+                if "league_points" not in sample or sample["league_points"] is not None:
+                    saved += cursor.rowcount
+                if not cursor.rowcount and sample.get("league_benchmark") is not None:
+                    connection.execute("""UPDATE predictions SET league_benchmark=?, league_benchmark_at=?
+                        WHERE scope=? AND season=? AND week=? AND position=? AND player_id=?
+                        AND league_espn_id=? AND league_points IS NOT NULL AND actual_points IS NULL
+                        AND kickoff=? AND kickoff>? AND team=? AND opponent_team=?
+                        AND (league_benchmark_at IS NULL OR league_benchmark_at<=?)""",
+                        (sample["league_benchmark"], now.isoformat(), scope, season, week, position, str(player_id),
+                         sample.get("espn_id"), kickoff.isoformat(), now.isoformat(), team, opponent, now.isoformat()))
             return saved
 
     def rows(self, season, scope):
@@ -207,7 +275,7 @@ class PredictionHistory:
 
     def week_records(self, season, week, scope):
         with self.connect() as connection:
-            return {(row["position"], row["player_id"]): dict(row) for row in connection.execute(
+            return {(row["position"], row["player_id"]): scored_row(dict(row)) for row in connection.execute(
                 "SELECT * FROM predictions WHERE season=? AND week=? AND scope=?", (season, week, scope))}
 
     def update_actuals(self, results):
@@ -253,6 +321,8 @@ class PredictionHistory:
         rows = self.rows(season, scope)
         if scope == "weekly" and rows:
             self.weekly_benchmarks(season, rows)
+        if scope.startswith("espn:"):
+            rows = [scored_row(row) for row in rows if row["league_espn_id"] is None or row["league_points"] is not None]
         trend_rows = [row for row in rows if position is None or row["position"] == position]
         coverage_rows = [row for row in trend_rows if week is None or row["week"] == week]
         known = sum(row.get("roster_category") is not None for row in coverage_rows)
@@ -273,7 +343,7 @@ class PredictionHistory:
             row["range_result"] = range_result(row)
             row["espn_error"] = row["espn_predicted_points"] - row["actual_points"] if paired(row) and row["actual_points"] is not None else None
         return {
-            "season": season, "scoring": SCORING, "summary": metrics(filtered),
+            "season": season, "scoring": LEAGUE_HISTORY_NOTE if scope.startswith("espn:") else SCORING, "summary": metrics(filtered),
             "roster_coverage": {"total": len(coverage_rows), "recorded": known,
                                 "unknown": len(coverage_rows) - known},
             **insights(filtered),

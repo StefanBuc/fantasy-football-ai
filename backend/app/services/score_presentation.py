@@ -3,9 +3,10 @@
 from datetime import datetime
 import sqlite3
 
-from app.services.prediction_history import prediction_history, game_times, normalize_team, utc_now
+from app.services.prediction_history import prediction_history, game_times, normalize_team, utc_now, frozen_player
 from app.services.projection_ranges import estimate_range
 from app.services.performance import logger
+from app.services.league_scoring import RANGE_NOTE
 
 
 def prediction_display(service, season, week, scope, players, schedule=None):
@@ -22,13 +23,28 @@ def prediction_display(service, season, week, scope, players, schedule=None):
     for player in players:
         item = dict(player)
         position = item["position"].replace("D/ST", "DST")
-        player_id = item.get("player_id")
-        key = normalize_team(player_id) if position == "DST" else str(player_id)
-        frozen = saved.get((position, key))
+        frozen = frozen_player(saved, position, item.get("player_id"), item.get("team"), item.get("espn_id"))
+        league_scored = "league_points" in item
+        if league_scored and frozen and frozen.get("league_points") is None:
+            frozen = None
         game = games.get(normalize_team(item.get("team")))
         kickoff = frozen["kickoff"] if frozen else game[1].isoformat() if game else None
         item.update(estimate_range(item.get("predicted_points"), position,
                                   item.get("projection_method"), getattr(service, "model_hashes", {})))
+        if league_scored:
+            base, converted = item.get("predicted_points"), item["league_points"]
+            for field in ("floor_points", "ceiling_points"):
+                bound = item.get(field)
+                item[field] = converted + (bound - base) * item["league_scale"] if bound is not None and converted is not None else None
+            if item["floor_points"] is not None:
+                item["range_note"] = RANGE_NOTE
+            item["predicted_points"] = converted
+            item["base_predicted_points"] = item["league_base_points"]
+            if converted is None and base is not None:
+                for field in ("status", "projection_status"):
+                    if field in item:
+                        item[field] = "skipped"
+                item["projection_reason"] = item["reason"] = "ESPN scoring inputs are unavailable for this player."
         if item.get("is_on_bye") or item.get("availability") == "unavailable":
             item.update(floor_points=None, ceiling_points=None,
                         range_note="Range unavailable for a bye or confirmed unavailable player.")

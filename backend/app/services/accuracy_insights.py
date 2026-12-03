@@ -5,6 +5,7 @@ import math
 from statistics import median
 
 from app.services.espn_benchmark import SCORING_BY_POSITION
+from app.services.league_scoring import LEAGUE_SCORING
 
 
 def finite(value):
@@ -37,8 +38,9 @@ def range_metrics(rows):
 
 
 def paired(row):
+    basis = LEAGUE_SCORING if row.get("scoring_basis") == LEAGUE_SCORING else SCORING_BY_POSITION.get(row.get("position"))
     if (row.get("position") not in SCORING_BY_POSITION
-            or row.get("espn_scoring") != SCORING_BY_POSITION[row["position"]] or not finite(row.get("espn_predicted_points"))):
+            or row.get("espn_scoring") != basis or not finite(row.get("espn_predicted_points"))):
         return False
     try:
         observed = datetime.fromisoformat(row["espn_recorded_at"])
@@ -95,7 +97,8 @@ def insights(rows):
             "within_ten_pct": 100 * sum(value <= 10 for value in absolute) / count if count else None,
             "buckets": [{"label": label, "count": total, "pct": 100 * total / count if count else None}
                 for label, total in zip(("Under by >10", "Under by >5–10", "Under by >2–5", "Within 2", "Over by >2–5", "Over by >5–10", "Over by >10"), buckets)]},
-        "espn_comparison": {**espn_metrics(rows), "scoring": "Full-PPR offense and app scoring for K and D/ST.",
+        "espn_comparison": {**espn_metrics(rows), "scoring": ("New league forecasts use ESPN league points. The AI conversion can use ESPN's projected stat line. Older forecasts use their original scoring."
+            if any(r.get("scoring_basis") == LEAGUE_SCORING for r in rows) else "Full-PPR offense and app scoring for K and D/ST."),
             "by_position": [{"position": position, **espn_metrics([row for row in rows if row["position"] == position])}
                 for position in SCORING_BY_POSITION]},
     }

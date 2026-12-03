@@ -151,7 +151,7 @@ def test_duplicate_actual_entries_are_not_silently_added():
 
 
 def test_live_response_is_lightweight_and_preserves_frozen_prediction(monkeypatch, ranges):
-    save(monkeypatch)
+    save(monkeypatch, league_points=20, league_scale=1, espn_id=501)
     original = prediction_history.rows(2026, "espn:123")[0]
     monkeypatch.setattr(live_scores, "fetch_games", lambda *_: live_scores.parse_games(scoreboard(), 2026, 10))
     provider = Mock(return_value=live_scores.parse_fantasy_players(fantasy(7.4), 2026, 10))

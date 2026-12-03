@@ -54,6 +54,8 @@ def reconcile(history, season, scope, schedule, weekly, special, now=None, autom
     results = []
     changed = 0
     for row in rows:
+        if row.get("league_espn_id") is not None:
+            continue
         game = games_by_week[row["week"]].get(row["team"])
         if not game:
             continue
@@ -111,6 +113,19 @@ class SeasonResults:
         self.data.load_player_ids()
         return kicker_name_ids(self.data.ids.rename(columns={"gsis_id": "player_id", "name": "player_name"}))
 
+    def league_scores(self, league_id, week, ids):
+        from app.config.security import auth_enabled
+        from app.services.account_store import accounts
+        from app.services.accuracy_scheduler import current_local_config
+        from app.services.live_scores import LiveLeagueClient, fetch_fantasy_scores
+
+        config = accounts.config_for_league(league_id, self.season) if auth_enabled() else current_local_config()
+        if config and (config.league_id, config.season) != (league_id, self.season):
+            config = None
+        client = LiveLeagueClient(league_id, self.season, config.espn_s2 if config else None,
+                                  config.swid if config else None)
+        return fetch_fantasy_scores(client, self.season, week, sorted(ids))
+
 
 def sync_actuals(history, season, scope, automatic=False, source=None):
     rows = history.rows(season, scope)
@@ -130,12 +145,33 @@ def sync_actuals(history, season, scope, automatic=False, source=None):
                                 for key in ("home_score", "away_score", "result")))
     if not eligible:
         return {"updated_count": 0, "checked_count": 0}
-    positions = {row["position"] for row in eligible}
-    weekly = source.weekly if positions & {"QB", "RB", "WR", "TE"} else None
-    special = source.special if positions & {"K", "DST"} else {}
-    kicker_ids = {}
-    if any(row["position"] == "K" and row["player_id"].startswith("TEAM:") for row in eligible):
-        # Historical identity matching does not require a surviving ESPN ID.
-        kicker_ids = source.kicker_ids
-    return reconcile(history, season, scope, schedule, weekly, special, now=now, automatic=automatic,
-                     kicker_ids=kicker_ids)
+    standard = [row for row in eligible if row.get("league_espn_id") is None]
+    custom = [row for row in eligible if row.get("league_points") is not None]
+    result = {"updated_count": 0, "checked_count": 0}
+    for week in sorted({r["week"] for r in custom}):
+        games = game_times(schedule, season, week)
+        rows = [r for r in custom if r["week"] == week and games[r["team"]][0] == r["opponent_team"]
+                and max(datetime.fromisoformat(r[k]) for k in ("recorded_at", "generated_at")) < games[r["team"]][1]]
+        if not rows:
+            continue
+        scores = source.league_scores(int(scope.split(":")[1]), week, {r["league_espn_id"] for r in rows})
+        updates = []
+        for row in rows:
+            score = scores.get(row["league_espn_id"], {})
+            points = score.get("points")
+            if points is None or score.get("team") != row["team"]:
+                continue
+            updates.append(((scope, season, week, row["position"], row["player_id"]), points))
+            result["updated_count"] += points != row["actual_points"]
+        history.update_actuals(updates)
+        result["checked_count"] += len(updates)
+    if standard:
+        positions = {row["position"] for row in standard}
+        needs_kicker_ids = any(row["position"] == "K" and row["player_id"].startswith("TEAM:") for row in standard)
+        app_result = reconcile(history, season, scope, schedule,
+            source.weekly if positions & {"QB", "RB", "WR", "TE"} else None,
+            source.special if positions & {"K", "DST"} else {}, now=now, automatic=automatic,
+            kicker_ids=source.kicker_ids if needs_kicker_ids else {})
+        for key, value in app_result.items():
+            result[key] += value
+    return result

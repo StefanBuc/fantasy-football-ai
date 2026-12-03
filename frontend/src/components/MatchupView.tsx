@@ -523,13 +523,14 @@ export function MatchupView({
                     <div className="bg-slate-400" style={{ width: `${homeBar}%` }} />
                   </div>
                 </td></tr>}
-                {inPlay && !finished && odds && <ComparisonRow label="Change since pregame" away={oddsChange(odds.away, awayPregamePct)} home={oddsChange(odds.home, homePregamePct)} />}
+                {inPlay && !finished && odds && snapshot?.scoring_basis !== 'app' && <ComparisonRow label="Change since pregame" away={oddsChange(odds.away, awayPregamePct)} home={oddsChange(odds.home, homePregamePct)} />}
                 {inPlay && <ComparisonRow label="AI pregame projection" away={points(snapshot?.away_points ?? away.prediction)} home={points(snapshot?.home_points ?? home.prediction)} />}
                 {(inPlay || finished) && <ComparisonRow label="Pregame win chance" away={percent(awayPregamePct)} home={percent(homePregamePct)} />}
               </tbody>
             </table>
             <div className="border-t border-slate-100 px-4 py-3 text-xs leading-5 text-slate-500 sm:px-7">
               {inPlay && !snapshot && <p>Pregame figures use the current starters. No full matchup snapshot was saved before kickoff.</p>}
+              {snapshot?.scoring_basis === 'app' && <p>The saved pregame totals and odds for this matchup used the original app scoring.</p>}
               {inPlay && !finished && !odds && <p>Waiting for complete starter forecasts, scores and game clocks to calculate live odds.</p>}
               <details>
                 <summary className="cursor-pointer font-semibold focus-visible:outline-emerald-500">Projection details and update times</summary>

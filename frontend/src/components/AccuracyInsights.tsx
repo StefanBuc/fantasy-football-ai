@@ -48,7 +48,7 @@ export function AccuracyInsights({ report }: { report: AccuracyReport }) {
 
     <section className={panel} aria-label="AI versus ESPN comparison">
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-black">AI vs ESPN · same players, same scoring</h2><span className="text-xs text-slate-500">{espn.count} paired results · {espn.pending} awaiting results</span></div>
-      <p className="mt-2 text-xs leading-6 text-slate-500">Both forecasts use full PPR for offense and the app’s scoring rules for kickers and defenses. ESPN’s weekly stats include field goal distances and projected defensive scoring ranges. Totals can differ from those in a custom-scoring league.</p>
+      <p className="mt-2 text-xs leading-6 text-slate-500">{espn.scoring || 'Both forecasts use the same scoring rules for kickers and defenses as the saved result.'}</p>
       {espn.count ? <>
         <div className="mt-5 grid gap-3 sm:grid-cols-3">{[['AI average miss', espn.ai_mae], ['ESPN average miss', espn.espn_mae], ['AI error reduction', espn.mae_improvement]].map(([label, value]) => <div key={String(label)} className="rounded-xl border border-slate-200 p-4"><p className="text-xs font-bold text-slate-500">{label}</p><p className="mt-2 text-2xl font-black">{number(value as number | null)} pts</p></div>)}</div>
         <p className="mt-3 text-xs text-slate-500">Positive error reduction favors the AI; negative favors ESPN. Both average errors use exactly the same {espn.count} results.</p>

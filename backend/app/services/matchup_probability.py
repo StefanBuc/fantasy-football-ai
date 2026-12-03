@@ -7,7 +7,8 @@ import sqlite3
 import pandas as pd
 
 from app.services.lineup_optimizer import BENCH_SLOTS
-from app.services.prediction_history import prediction_history, utc_now
+from app.services.prediction_history import prediction_history, utc_now, ensure_matchup_scoring_column
+from app.services.league_scoring import LEAGUE_SCORING
 from app.services.performance import logger
 
 
@@ -23,6 +24,9 @@ METHOD_NOTE = (
 
 
 def _variance(player, history: pd.DataFrame, season: int, week: int) -> float:
+    league_variance = getattr(player, "league_variance", None)
+    if league_variance is not None:
+        return league_variance
     fallback = FALLBACK_STD.get(player.position.replace("D/ST", "DST"), 9.0) ** 2
     required = {"player_id", "season", "week", "fantasy_points_ppr"}
     if not player.player_id or not required.issubset(history.columns):
@@ -101,26 +105,27 @@ def matchup_snapshot(league_id, home, away, chance):
                 league_id INTEGER, season INTEGER, week INTEGER, team1 INTEGER, team2 INTEGER,
                 cutoff TEXT NOT NULL, observed TEXT NOT NULL, points1 REAL, points2 REAL,
                 pct1 REAL, pct2 REAL, PRIMARY KEY(league_id,season,week,team1,team2))""")
+            ensure_matchup_scoring_column(db, "matchup_pregame")
             db.execute("BEGIN IMMEDIATE")
             now = utc_now()
             if cutoff and now < cutoff and chance["home_win_pct"] is not None:
                 totals = [sum((p.pregame_predicted_points if p.prediction_saved else
                                0 if p.availability == "unavailable" else p.predicted_points) or 0 for p in side)
                           for side in starters]
-                db.execute("""INSERT INTO matchup_pregame VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                db.execute("""INSERT INTO matchup_pregame VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
                     ON CONFLICT(league_id,season,week,team1,team2) DO UPDATE SET
                     cutoff=excluded.cutoff,observed=excluded.observed,points1=excluded.points1,
-                    points2=excluded.points2,pct1=excluded.pct1,pct2=excluded.pct2
+                    points2=excluded.points2,pct1=excluded.pct1,pct2=excluded.pct2,scoring_basis=excluded.scoring_basis
                     WHERE excluded.observed < matchup_pregame.cutoff AND excluded.observed >= matchup_pregame.observed""",
                     (*key, cutoff.isoformat(), now.isoformat(), *totals,
-                     *(chance["home_win_pct" if team is home else "away_win_pct"] for team in sides)))
-            row = db.execute("""SELECT points1,points2,pct1,pct2 FROM matchup_pregame
+                     *(chance["home_win_pct" if team is home else "away_win_pct"] for team in sides), LEAGUE_SCORING))
+            row = db.execute("""SELECT points1,points2,pct1,pct2,scoring_basis FROM matchup_pregame
                 WHERE league_id=? AND season=? AND week=? AND team1=? AND team2=?""", key).fetchone()
             if row is None:
                 return None
             away_index = 1 - home_index
             return {"home_points": row[home_index], "away_points": row[away_index],
-                    "home_win_pct": row[2 + home_index], "away_win_pct": row[2 + away_index]}
+                    "home_win_pct": row[2 + home_index], "away_win_pct": row[2 + away_index], "scoring_basis": row[4]}
     except (OSError, sqlite3.Error):
         logger.warning("Pregame matchup snapshot unavailable")
         return None

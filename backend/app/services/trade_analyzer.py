@@ -186,7 +186,7 @@ def analyze_trade(*, season: int, request: LocalTradeRequest, team_names: dict[i
             "rank_before": ranks_before[id], "rank_after": ranks_after[id]} for id in team_names],
             key=lambda row: (row["after_points"] is None, -(row["after_points"] or 0), row["team_name"])),
         notes=[
-            "Uses the existing full-PPR AI projections and app K/DST scoring; custom ESPN scoring may differ.",
+            "Player values, starter gains and power rankings use projected ESPN league points.",
             "Rest-of-season totals include the selected effective week through the last week shown. Byes and NFL opponents are accounted for week by week.",
             "Future forecasts reuse currently available histories and current injury/IR statuses. They do not predict recoveries, future roles, injuries, or future game results; long-range estimates are less certain.",
             "Power rank uses average optimized starting-lineup points over the selected weeks, not standings or playoff odds. All teams are re-ranked after the exchange; ranks are unavailable when any team's full horizon is incomplete.",

@@ -29,6 +29,7 @@ class ModelMetrics(AccuracyMetrics):
 
 
 class PredictionRecord(BaseModel):
+    scoring_basis: str = "app"
     season: int
     week: int
     player_id: str

@@ -9,13 +9,13 @@ from concurrent.futures import ThreadPoolExecutor
 import requests
 from espn_api.football.constant import PRO_TEAM_MAP
 
-from app.services.prediction_history import prediction_history, normalize_team, utc_now
+from app.services.prediction_history import prediction_history, normalize_team, utc_now, frozen_player
 from app.services.result_cache import ResultCache
 
 game_cache = ResultCache(ttl_seconds=20, max_entries=8, name="live_games")
 score_cache = ResultCache(ttl_seconds=20, max_entries=16, name="live_scores")
 SCOREBOARD_URL = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard"
-LIVE_NOTE = "Live/final points use ESPN league scoring. AI predictions and ranges use full PPR and app K/DST scoring."
+LIVE_NOTE = "Live scores and league forecasts use ESPN league points. Forecast ranges are estimates."
 
 
 class LiveLeagueClient:
@@ -164,9 +164,8 @@ def live_response(league, season, week, descriptors, scope, credentials=None):
         team = fantasy.get("team") or normalize_team(descriptor.team)
         game = data["games"].get(team, {"game_state": "unknown", "kickoff_at": None, "game_detail": None})
         position = descriptor.position.replace("D/ST", "DST")
-        player_id = normalize_team(descriptor.player_id) if position == "DST" else str(descriptor.player_id)
-        frozen = frozen_rows.get((position, player_id))
-        if frozen and frozen["team"] != team:
+        frozen = frozen_player(frozen_rows, position, descriptor.player_id, team, descriptor.espn_id)
+        if frozen and frozen.get("league_points") is None:
             frozen = None
         results.append({"espn_id": descriptor.espn_id, **game,
             "kickoff_at": game.get("kickoff_at") or (frozen["kickoff"] if frozen else None),

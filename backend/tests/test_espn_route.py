@@ -276,6 +276,7 @@ def test_public_team_projection_endpoint(monkeypatch):
                         name="Test Player",
                         position="RB",
                         lineupSlot="RB",
+                        stats={1: {"projected_points": 10, "projected_breakdown": {"rushingYards": 100}}},
                     )
                 ],
             )
@@ -419,6 +420,7 @@ def make_private_league():
                         name="Test Player",
                         position="RB",
                         lineupSlot="RB",
+                        stats={1: {"projected_points": 10, "projected_breakdown": {"rushingYards": 100}}},
                     )
                 ],
             )
@@ -641,6 +643,7 @@ def test_projection_cache_invalidates_when_injury_changes(
         lineupSlot="RB",
         proTeam="ATL",
         injuryStatus="ACTIVE",
+        stats={1: {"projected_points": 10, "projected_breakdown": {"rushingYards": 100}}},
     )
     fake_league = SimpleNamespace(
         settings=SimpleNamespace(name="Test League"),
@@ -821,7 +824,8 @@ def test_warmup_saves_matchup_before_either_team_opens_page(monkeypatch):
     first = league.teams[0]
     first.roster[0].proTeam = "ATL"
     second = SimpleNamespace(team_id=2, team_name="Opponent", schedule=[first], roster=[
-        SimpleNamespace(playerId=502, name="A.Receiver", position="WR", lineupSlot="WR", proTeam="BUF")])
+        SimpleNamespace(playerId=502, name="A.Receiver", position="WR", lineupSlot="WR", proTeam="BUF",
+                        stats={1: {"projected_points": 10, "projected_breakdown": {"receivingYards": 100}}})])
     first.schedule = [second]
     league.teams.append(second)
     league.free_agents = lambda **_: []
@@ -850,10 +854,10 @@ def test_player_pool_cache_preserves_generation_but_refreshes_ownership_and_espn
     first, _ = espn_route.project_league_players(league, 123, 2024, 1, service)
     generated = archive.call_args.kwargs["generated_at"]
     league.teams[0].team_name = "Renamed team"
-    league.teams[0].roster[0].stats = {1: {"projected_breakdown": {"rushingYards": 90}}}
+    league.teams[0].roster[0].stats = {1: {"projected_points": 10, "projected_breakdown": {"rushingYards": 90}}}
     second, _ = espn_route.project_league_players(league, 123, 2024, 1, service)
     assert service.project_requests.call_count == 1
-    assert first.players[0].predicted_points == second.players[0].predicted_points
+    assert first.players[0].predicted_points + 1 == second.players[0].predicted_points
     assert second.players[0].fantasy_team_name == "Renamed team"
     assert archive.call_args.kwargs["generated_at"] == generated
     assert archive.call_args.kwargs["samples"][0]["espn_predicted_points"] == 9

@@ -22,14 +22,14 @@ export function MatchupTimeline({ home, away, points, finished }: {
   const span = times[times.length - 1] - times[0]
   const x = (i: number) => span ? 6 + 588 * (times[i] - times[0]) / span : 300
   const y = (pct: number) => 106 - pct
-  const gap = (i: number) => i === 0 || times[i] - times[i - 1] > 15 * 60_000
+  const gap = (i: number) => i === 0 || points[i].scoring_basis !== points[i - 1].scoring_basis || times[i] - times[i - 1] > 15 * 60_000
   const series = [{ name: away, pct: 'away_pct', score: 'away_score', color: 'text-emerald-600 dark:text-emerald-300' },
     { name: home, pct: 'home_pct', score: 'home_score', color: 'text-sky-600 dark:text-sky-300' }] as const
   const tied = selected.final && selected.home_pct === 0 && selected.away_pct === 0
   return <section className={panel}>
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <h2 className="font-black text-slate-950">Win-chance timeline</h2>
-      <p className="text-xs text-slate-500">{timeLabel(selected.checked_at)}{selected.final && (tied ? ' · Final tie' : ' · Final')}</p>
+      <p className="text-xs text-slate-500">{timeLabel(selected.checked_at)}{selected.final && (tied ? ' · Final tie' : ' · Final')}{selected.scoring_basis === 'app' && ' · Original forecast rules'}</p>
     </div>
     <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2">
       {series.map(s => <div key={s.pct}>

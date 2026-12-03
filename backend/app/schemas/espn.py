@@ -133,6 +133,7 @@ class ESPNLeaguePlayersResponse(BaseModel):
 
 
 class ESPNRosterProjectionResponse(ProjectionDisplay):
+    league_variance: float | None = Field(default=None, exclude=True)
     espn_id: int
     player_id: str | None
     player_name: str
@@ -228,6 +229,7 @@ class OptimizedLineupResponse(BaseModel):
 
 
 class MatchupObservation(BaseModel):
+    scoring_basis: str = "app"
     checked_at: datetime
     home_score: float
     away_score: float
@@ -254,6 +256,7 @@ class ESPNScoreboardResponse(BaseModel):
 
 
 class PregameMatchupSnapshot(BaseModel):
+    scoring_basis: str = "app"
     home_points: float
     away_points: float
     home_win_pct: float = Field(ge=0, le=100)

@@ -58,6 +58,6 @@ export const viewCache = createViewCache()
 
 export function viewKey(view: string, mode: string, leagueId: number,
   season: number, week: number, teamId?: number) {
-  return JSON.stringify([import.meta.env?.VITE_API_BASE_URL ?? '', view,
+  return JSON.stringify(['league-scoring-v1', import.meta.env?.VITE_API_BASE_URL ?? '', view,
     mode, leagueId, season, week, teamId ?? null])
 }

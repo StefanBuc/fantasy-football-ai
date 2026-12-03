@@ -50,7 +50,7 @@ def optimize_lineup(players: list[OptimizerPlayer], slot_counts: dict[str, int],
         raise ValueError("A player appears more than once in the candidate pool.")
     lineup: list[OptimizedSlot | None] = [None] * len(slots)
     locked_ids = set()
-    notes = ["Uses full-PPR AI projections and app K/DST scoring; custom ESPN scoring may differ."]
+    notes = ["Starter totals and suggested swaps use projected ESPN league points."]
     unknown_locked = False
 
     for player in own:

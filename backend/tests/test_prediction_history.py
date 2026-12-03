@@ -353,7 +353,7 @@ def test_espn_cached_response_archives_displayed_injury_adjustment(monkeypatch):
 
     monkeypatch.setattr(history_module, "utc_now", lambda: PREGAME)
     player = SimpleNamespace(playerId=501, name="Test QB", position="QB", lineupSlot="QB",
-                             injuryStatus="OUT", stats={10:{'projected_breakdown':{'passingYards':250}}})
+                             injuryStatus="OUT", stats={10:{'projected_points': 10, 'projected_breakdown':{'passingYards':250}}})
     league = SimpleNamespace(settings=SimpleNamespace(name="Test League"), teams=[
         SimpleNamespace(team_id=1, team_name="Team", roster=[player])])
     item = ESPNRosterProjection(espn_id=501, player_id="qb-1", player_name="Test QB", position="QB",
