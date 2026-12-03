@@ -23,7 +23,19 @@ export type ESPNLeague = {
   teams: ESPNTeamSummary[]
 }
 
+export type GameContext = {
+  away_team: string
+  home_team: string
+  neutral_site?: boolean | null
+  venue?: string | null
+  indoor?: boolean | null
+  weather?: string | null
+  temperature_f?: number | null
+  wind_mph?: number | null
+}
+
 export type ProjectionDisplay = {
+  game_context?: GameContext | null
   floor_points?: number | null
   ceiling_points?: number | null
   range_note?: string | null

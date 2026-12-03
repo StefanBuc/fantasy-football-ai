@@ -75,7 +75,19 @@ class ESPNLocalLeaguePlayersRequest(BaseModel):
     week: int = Field(ge=1, le=18)
 
 
+class GameContext(BaseModel):
+    away_team: str
+    home_team: str
+    neutral_site: bool | None = None
+    venue: str | None = None
+    indoor: bool | None = None
+    weather: str | None = None
+    temperature_f: float | None = None
+    wind_mph: float | None = None
+
+
 class ProjectionDisplay(BaseModel):
+    game_context: GameContext | None = None
     floor_points: float | None = None
     ceiling_points: float | None = None
     range_note: str | None = None

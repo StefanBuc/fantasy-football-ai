@@ -7,6 +7,7 @@ from app.services.prediction_history import prediction_history, game_times, norm
 from app.services.projection_ranges import estimate_range
 from app.services.performance import logger
 from app.services.league_scoring import RANGE_NOTE
+from app.services.game_conditions import scheduled_conditions
 
 
 def prediction_display(service, season, week, scope, players, schedule=None):
@@ -14,6 +15,7 @@ def prediction_display(service, season, week, scope, players, schedule=None):
         return []
     schedule = schedule if schedule is not None else getattr(getattr(service, "data", None), "schedule", None)
     games = game_times(schedule, season, week)
+    contexts = {team: scheduled_conditions(game[2]) for team, game in games.items()}
     try:
         saved = prediction_history.week_records(season, week, scope)
     except (OSError, sqlite3.Error):
@@ -27,7 +29,10 @@ def prediction_display(service, season, week, scope, players, schedule=None):
         league_scored = "league_points" in item
         if league_scored and frozen and frozen.get("league_points") is None:
             frozen = None
-        game = games.get(normalize_team(item.get("team")))
+        team = normalize_team(item.get("team"))
+        game = games.get(team)
+        if game and not item.get("is_on_bye"):
+            item["game_context"] = contexts[team]
         kickoff = frozen["kickoff"] if frozen else game[1].isoformat() if game else None
         item.update(estimate_range(item.get("predicted_points"), position,
                                   item.get("projection_method"), getattr(service, "model_hashes", {})))

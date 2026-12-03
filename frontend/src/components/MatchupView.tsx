@@ -7,6 +7,7 @@ import { PlayerScore, LiveScoreNote } from './PlayerScore'
 import { useLiveScores } from '../lib/useLiveScores'
 import { currentRosterPoints, isMatchupStarter, liveWinChance, scoreDisplay, teamScoreDisplay } from '../lib/scoreDisplay'
 import { matchupOptions } from '../lib/matchupOptions'
+import { gameMatchup } from '../lib/gameMatchup'
 
 import {
   getLocalMatchup,
@@ -87,6 +88,7 @@ function ComparisonRow({ label, away, home, emphasis = false }: {
 }
 
 function MatchupPlayer({ player, live }: { player: RosterProjection; live?: LivePlayerScore }) {
+  const matchup = gameMatchup(player, live)
   const showInjury = player.availability !== 'healthy'
   const fallbackLabel = player.projection_method === 'recent_average'
     ? `${player.history_games ?? 0}-game avg`
@@ -151,12 +153,12 @@ function MatchupPlayer({ player, live }: { player: RosterProjection; live?: Live
           )}
         </p>
         <p className="mt-0.5 text-xs text-slate-500">
-          {player.team ?? '—'}
-          {player.is_on_bye
-            ? ' · BYE'
-            : player.opponent_team
-              ? ` vs ${player.opponent_team}`
-              : ''}
+          {matchup.label}
+          {matchup.icon && (
+            <span className="ml-1.5" role="img" aria-label={matchup.description} title={matchup.description}>
+              {matchup.icon}
+            </span>
+          )}
         </p>
       </div>
       <PlayerScore player={player} live={live} showLiveProjection />

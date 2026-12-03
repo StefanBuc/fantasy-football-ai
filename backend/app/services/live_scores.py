@@ -11,6 +11,7 @@ from espn_api.football.constant import PRO_TEAM_MAP
 
 from app.services.prediction_history import prediction_history, normalize_team, utc_now, frozen_player
 from app.services.result_cache import ResultCache
+from app.services.game_conditions import scoreboard_conditions
 
 game_cache = ResultCache(ttl_seconds=20, max_entries=8, name="live_games")
 score_cache = ResultCache(ttl_seconds=20, max_entries=16, name="live_scores")
@@ -73,9 +74,14 @@ def parse_games(payload, season, week):
             state = "final"
         else:
             state = {"pre": "pregame", "in": "live"}.get(kind.get("state"), "unknown")
-        for competitor in event.get("competitions", [{}])[0].get("competitors", []):
+        competitions = event.get("competitions")
+        if not competitions:
+            continue
+        competition = competitions[0]
+        context = scoreboard_conditions(event, competition)
+        for competitor in competition.get("competitors", []):
             team = normalize_team(competitor.get("team", {}).get("abbreviation"))
-            games[team] = {"game_state": state, "kickoff_at": event.get("date"),
+            games[team] = {"game_state": state, "kickoff_at": event.get("date"), "game_context": context,
                            "remaining_fraction": remaining_game_fraction(status) if state == "live" else None,
                            "game_detail": kind.get("shortDetail") or kind.get("detail")}
     for team in payload.get("week", {}).get("teamsOnBye", []):

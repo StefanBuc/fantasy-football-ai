@@ -117,6 +117,27 @@ def test_live_parse_uses_official_status_instead_of_elapsed_hours():
         live_scores.parse_games(scoreboard(), 2026, 11)
 
 
+def test_scoreboard_conditions_follow_home_away_designations_for_both_teams():
+    payload = scoreboard()
+    event = payload["events"][0]
+    event["weather"] = {"displayValue": "Snow", "temperature": 0}
+    event["competitions"][0] = {"neutralSite": False, "venue": {"fullName": "Test Field", "indoor": False},
+                                "competitors": [{"homeAway": "home", "team": {"abbreviation": "WSH"}},
+                                                {"homeAway": "away", "team": {"abbreviation": "TEN"}}]}
+    games = live_scores.parse_games(payload, 2026, 10)
+    assert games["WAS"]["game_context"] == games["TEN"]["game_context"] == {
+        "away_team": "TEN", "home_team": "WAS", "neutral_site": False, "venue": "Test Field",
+        "indoor": False, "weather": "Snow", "temperature_f": 0}
+
+
+def test_roster_can_display_scheduled_venue_before_live_response():
+    schedule = game_schedule().assign(roof="closed", location="Neutral", stadium="Test Dome",
+                                      wind=np.nan, temp=np.nan)
+    displayed = prediction_display(None, 2026, 10, "espn:123", [player()], schedule=schedule)[0]
+    assert displayed["game_context"] == {"away_team": "MIA", "home_team": "BUF", "venue": "Test Dome",
+                                        "neutral_site": True, "indoor": True, "wind_mph": None, "temperature_f": None}
+
+
 @pytest.mark.parametrize(("clock", "fraction"), [
     ({"period": 1, "clock": 900}, 1),
     ({"period": 2, "displayClock": "03:20"}, 2000 / 3600),
