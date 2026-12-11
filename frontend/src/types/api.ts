@@ -279,6 +279,7 @@ export type ESPNMetrics = {
 }
 
 export type AccuracyReport = {
+  matchup_accuracy?: { label: string; graded: number; brier: number | null; favorites: number; favorite_wins: number }[] | null
   season: number
   scoring: string
   summary: AccuracyMetrics

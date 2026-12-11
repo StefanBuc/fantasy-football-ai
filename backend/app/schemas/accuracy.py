@@ -119,7 +119,16 @@ class ESPNComparison(ESPNMetrics):
     by_position: list[PositionESPNMetrics]
 
 
+class MatchupAccuracy(BaseModel):
+    label: str
+    graded: int
+    brier: float | None
+    favorites: int
+    favorite_wins: int
+
+
 class AccuracyReport(BaseModel):
+    matchup_accuracy: list[MatchupAccuracy] | None = None
     season: int
     scoring: str
     summary: AccuracyMetrics
