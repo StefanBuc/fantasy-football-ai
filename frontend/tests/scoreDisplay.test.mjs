@@ -118,11 +118,14 @@ test('timeline bridges long recording gaps only when both snapshots use the same
   const { MatchupTimeline } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
   const first = { checked_at: '2026-12-11T03:19:44Z', home_pct: 81.7, away_pct: 18.3, home_score: 16,
     away_score: 9, scoring_basis: 'espn_league_v1' }
-  const render = (time, basis = first.scoring_basis, liveUpdate) => renderToStaticMarkup(createElement(MatchupTimeline, {
+  const render = (time, basis = first.scoring_basis, liveUpdate, plays) => renderToStaticMarkup(createElement(MatchupTimeline, {
     home: 'Home', away: 'Away', missingLiveForecasts: [], started: true, finished: false,
-    points: [first, { ...first, checked_at: time, scoring_basis: basis, home_pct: 82, away_pct: 18 }], liveUpdate,
+    points: [first, { ...first, checked_at: time, scoring_basis: basis, home_pct: 82, away_pct: 18 }], liveUpdate, plays,
   }))
   const gap = render('2026-12-11T03:41:11Z')
+  const play = { id: '1:2', at: '2026-12-11T03:25:00Z', kind: 'field-goal', team: 'NE', period: 3, clock: '7:04', description: 'Andy Borregales 47 Yd Field Goal' }
+  const markers = render('2026-12-11T03:41:11Z', first.scoring_basis, undefined, [play])
+  assert.ok(markers.includes('Andy Borregales 47 Yd Field Goal') && markers.includes('>FG</button>') && markers.includes('Q3 7:04'))
   const update = { ...first, checked_at: '2026-12-11T03:44:01Z', home_score: 21.3 }
   const current = render('2026-12-11T03:41:11Z', first.scoring_basis, update)
   assert.ok(current.includes('Live update') && current.includes('21.3'))

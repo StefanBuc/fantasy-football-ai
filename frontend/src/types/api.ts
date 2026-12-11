@@ -104,6 +104,11 @@ export type MatchupObservation = {
   final: boolean
 }
 
+export type ScoringPlay = {
+  id: string; at: string; kind: 'field-goal' | 'touchdown'; description: string
+  team: string | null; period: number | null; clock: string | null
+}
+
 export type ScoreboardMatchup = {
   timeline_retry_at?: string | null
   timeline?: MatchupObservation[] | null

@@ -1,16 +1,66 @@
-import { useState } from 'react'
-import type { MatchupObservation, MatchupResponse } from '../types/api'
+import { useEffect, useRef, useState } from 'react'
+import type { MatchupObservation, MatchupResponse, ScoringPlay } from '../types/api'
 
 const timeLabel = (iso: string) => new Date(iso).toLocaleString(undefined, {
   weekday: 'short', hour: 'numeric', minute: '2-digit',
 })
 
-export function MatchupTimeline({ home, away, points: history, liveUpdate, finished, pregame, retryAt, started, missingLiveForecasts, checkedAt }: {
+function playDetail(play: ScoringPlay) {
+  const period = play.period == null ? '' : play.period > 4 ? 'OT' : `Q${play.period}`
+  return [timeLabel(play.at), play.team, [period, play.clock].filter(Boolean).join(' '), play.description].filter(Boolean).join(' · ')
+}
+
+function PlayMarkers({ plays, start, end }: { plays: ScoringPlay[]; start: number; end: number }) {
+  const rail = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(600)
+  const [active, setActive] = useState<string | null>(null)
+  const [pinned, setPinned] = useState<string | null>(null)
+  useEffect(() => {
+    const node = rail.current
+    if (!node) return
+    const observer = new ResizeObserver(() => setWidth(node.clientWidth))
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+  const groups: { x: number; plays: ScoringPlay[] }[] = []
+  for (const play of plays) {
+    const x = end > start ? .01 + .98 * (Date.parse(play.at) - start) / (end - start) : .5
+    const last = groups.at(-1)
+    if (last && (x - last.x) * width < 35) last.plays.push(play)
+    else groups.push({ x, plays: [play] })
+  }
+  const selected = groups.find(g => g.plays[0].id === (active ?? pinned))
+  return <div className="col-start-2 min-w-0">
+    <div ref={rail} className="relative h-8" aria-label="NFL scoring plays">
+      {groups.map(group => {
+        const play = group.plays[0]
+        const sameKind = group.plays.every(p => p.kind === play.kind)
+        const emblem = sameKind ? (play.kind === 'touchdown' ? 'TD' : 'FG') : '🏈'
+        const label = group.plays.map(playDetail).join(' / ')
+        return <button key={play.id} type="button" aria-label={label}
+          style={{ left: `${group.x * 100}%` }}
+          className="absolute top-1 -translate-x-1/2 rounded-md border border-amber-400 bg-amber-50 px-1 py-0.5 text-[10px] font-black text-amber-900 focus-visible:outline-2 dark:bg-amber-950 dark:text-amber-200"
+          onPointerEnter={e => { if (e.pointerType !== 'touch') setActive(play.id) }} onPointerLeave={() => setActive(null)}
+          onFocus={() => setActive(play.id)} onBlur={() => setActive(null)}
+          onClick={() => { setActive(null); setPinned(pinned === play.id ? null : play.id) }}
+          onKeyDown={e => { if (e.key === 'Escape') { setPinned(null); setActive(null) } }}>
+          {emblem}{group.plays.length > 1 && `·${group.plays.length}`}
+        </button>
+      })}
+    </div>
+    {selected && <ul className="mb-2 max-h-36 space-y-1 overflow-auto rounded-lg bg-slate-100 p-2 text-xs dark:bg-slate-800">
+      {selected.plays.map(play => <li key={play.id}>{playDetail(play)}</li>)}
+    </ul>}
+  </div>
+}
+
+export function MatchupTimeline({ home, away, points: history, liveUpdate, finished, pregame, retryAt, started, missingLiveForecasts, checkedAt, plays = [], incompletePlays }: {
   home: string; away: string; points?: MatchupObservation[] | null; finished: boolean
   liveUpdate?: MatchupObservation
   pregame?: MatchupResponse['pregame_snapshot']; retryAt?: string | null; started: boolean
   missingLiveForecasts: string[]
   checkedAt?: string
+  plays?: ScoringPlay[]; incompletePlays?: boolean
 }) {
   const [selection, setSelection] = useState<number | null>(null)
   const [hover, setHover] = useState<number | null>(null)
@@ -31,14 +81,18 @@ export function MatchupTimeline({ home, away, points: history, liveUpdate, finis
       ? `Live capture failed. Scheduled retry: ${timeLabel(retryAt)}.` : started
       ? 'Waiting for the first complete live odds snapshot. This view refreshes automatically.'
       : 'Live tracking begins when a starter in this matchup plays.'}</p>
+    {!!plays.length && <PlayMarkers plays={plays} start={Date.parse(plays[0].at)} end={Date.parse(plays[plays.length - 1].at)} />}
+    {incompletePlays && <p className="text-xs text-slate-500">Some NFL scoring plays are temporarily unavailable.</p>}
     </section>
   }
 
   const index = Math.min(hover ?? selection ?? points.length - 1, points.length - 1)
   const selected = points[index]
   const times = points.map(p => Date.parse(p.checked_at))
-  const span = times[times.length - 1] - times[0]
-  const x = (i: number) => span ? 6 + 588 * (times[i] - times[0]) / span : 300
+  const start = plays.length ? Math.min(times[0], Date.parse(plays[0].at)) : times[0]
+  const end = plays.length ? Math.max(times[times.length - 1], Date.parse(plays[plays.length - 1].at)) : times[times.length - 1]
+  const span = end - start
+  const x = (i: number) => span ? 6 + 588 * (times[i] - start) / span : 300
   const y = (pct: number) => 106 - pct
   const gap = (i: number) => i === 0 || points[i].scoring_basis !== points[i - 1].scoring_basis || times[i] - times[i - 1] > 15 * 60_000
   const gaps = points.flatMap((point, i) =>
@@ -100,9 +154,11 @@ export function MatchupTimeline({ home, away, points: history, liveUpdate, finis
           {points.map((p, i) => (i === index || gap(i)) && <circle key={p.checked_at} cx={x(i)} cy={y(p[s.pct])} r={i === index ? 3 : 2} fill="currentColor" />)}
         </g>)}
       </svg>
+      {!!plays.length && <PlayMarkers plays={plays} start={start} end={end} />}
     </div>
-    <div className="ml-10 flex justify-between gap-3 text-xs text-slate-500"><span>{timeLabel(points[0].checked_at)}</span>
-      {points.length > 1 && <span>{timeLabel(points[points.length - 1].checked_at)}</span>}</div>
+    <div className="ml-10 flex justify-between gap-3 text-xs text-slate-500"><span>{timeLabel(new Date(start).toISOString())}</span>
+      {span > 0 && <span>{timeLabel(new Date(end).toISOString())}</span>}</div>
+    {incompletePlays && <p className="ml-10 mt-2 text-xs text-slate-500">Some NFL scoring plays are temporarily unavailable.</p>}
     {gaps.length > 0 && <p className="ml-10 mt-2 text-xs text-slate-500">Dashed lines connect updates recorded more than 15 minutes apart.</p>}
     {started && !finished && !liveUpdate && <p className="ml-10 mt-2 text-xs text-slate-500">Showing saved odds while the latest scores and player forecasts are being checked.</p>}
     {events.length > 0 && <details className="mt-3 text-xs"><summary className="cursor-pointer font-bold">Key moments ({events.length})</summary>

@@ -6,7 +6,7 @@ from hashlib import sha256
 from urllib.parse import urlparse
 
 import requests as http_requests
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from espn_api.requests.espn_requests import (
     ESPNAccessDenied,
     ESPNInvalidLeague,
@@ -56,6 +56,7 @@ from app.services.roster_tracking import roster_category
 from app.services.accuracy_jobs import accuracy_jobs, register_league_tracking
 from app.services.score_presentation import prediction_display
 from app.services.live_scores import live_response, LiveLeagueClient
+from app.services.scoring_plays import scoring_plays
 from app.services.matchup_probability import estimate_win_chance, matchup_snapshot
 from app.services.matchup_timeline import history as matchup_history
 from app.services.lineup_optimizer import optimize_lineup
@@ -81,6 +82,15 @@ from app.services.teammate_injury_features import (
 
 
 router = APIRouter(prefix="/api/espn", tags=["espn"])
+
+
+@router.get("/scoring-plays")
+def matchup_scoring_plays(season: int = Query(ge=2020, le=2100), week: int = Query(ge=1, le=18),
+                         teams: str = Query(min_length=2, max_length=127, pattern=r"^[A-Z]{2,3}(,[A-Z]{2,3})*$")):
+    try:
+        return scoring_plays(season, week, set(teams.split(",")))
+    except (http_requests.RequestException, ValueError) as error:
+        raise HTTPException(503, "NFL scoring plays are temporarily unavailable.") from error
 
 LOCAL_CLIENT_HOSTS = {
     "127.0.0.1",
