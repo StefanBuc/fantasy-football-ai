@@ -52,17 +52,6 @@ function ArrowIcon() {
   )
 }
 
-function FootballMark() {
-  return (
-    <div className="grid size-10 place-items-center rounded-xl bg-lime-300 text-slate-950 shadow-[0_8px_24px_rgba(190,242,100,0.2)]">
-      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className="size-6">
-        <path d="M5.1 18.9c3.2.7 7.3-.8 10.3-3.8s4.5-7.1 3.8-10.3c-3.2-.7-7.3.8-10.3 3.8s-4.5 7.1-3.8 10.3Z" stroke="currentColor" strokeWidth="1.7" />
-        <path d="m8.2 15.8 7.6-7.6M10 10l4 4M11.8 8.3l3.9 3.9M8.3 11.8l3.9 3.9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      </svg>
-    </div>
-  )
-}
-
 function TeamAvatar({ team }: { team: ESPNTeamSummary | undefined }) {
   if (team?.logo_url) {
     return (
@@ -284,7 +273,7 @@ function App() {
       <header className="border-b border-slate-200/80 bg-white/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8">
           <div className="flex items-center gap-3">
-            <FootballMark />
+            <img src="/logo.svg" alt="" className="size-10 shrink-0" />
             <div>
               <p className="font-black tracking-tight text-slate-950">Fantasy Football AI</p>
               <p className="text-xs font-medium text-slate-500">Weekly lineup intelligence</p>

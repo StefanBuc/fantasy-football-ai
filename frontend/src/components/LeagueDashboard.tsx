@@ -385,9 +385,7 @@ export function LeagueDashboard({
       <header className="bg-slate-950 text-white shadow-lg">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-8">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-lime-300 font-black text-slate-950">
-              FF
-            </div>
+            <img src="/logo.svg" alt="" className="size-9 shrink-0" />
             <div className="min-w-0">
               <p className="truncate font-black tracking-tight">{league.league_name}</p>
               <p className="text-xs font-semibold text-slate-400">Fantasy Football AI</p>
