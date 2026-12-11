@@ -6,6 +6,7 @@ import { viewCache, viewKey } from '../lib/viewCache'
 import { PlayerScore, LiveScoreNote } from './PlayerScore'
 import { useLiveScores } from '../lib/useLiveScores'
 import { useScoringPlays } from '../lib/useScoringPlays'
+import { matchupPlays } from '../lib/matchupPlays'
 import { currentRosterPoints, isMatchupStarter, liveWinChance, scoreDisplay, teamScoreDisplay } from '../lib/scoreDisplay'
 import { matchupOptions } from '../lib/matchupOptions'
 
@@ -365,9 +366,9 @@ export function MatchupView({
   const away = teamScoreDisplay(matchup?.away.players ?? [], live.scores, matchup?.starter_variances, game?.away_score)
   const inPlay = home.started || away.started
   const finished = home.final && away.final
-  const activeTeams = (matchup?.week === week ? [...matchup.home.players, ...matchup.away.players] : [])
+  const activeStarters = (matchup?.week === week ? [...matchup.home.players, ...matchup.away.players] : [])
     .filter(p => isMatchupStarter(p.lineup_slot) && ['live', 'final'].includes(live.scores.get(p.espn_id)?.game_state ?? ''))
-    .flatMap(p => p.team && /^[A-Z]{2,3}$/.test(p.team) ? [p.team] : [])
+  const activeTeams = activeStarters.flatMap(p => p.team && /^[A-Z]{2,3}$/.test(p.team) ? [p.team] : [])
   const scoring = useScoringPlays(league.season, week, activeTeams, finished)
   const odds = liveWinChance(home, away)
   const scoreboardTime = game ? currentScoreboard?.data?.checked_at : undefined
@@ -555,7 +556,7 @@ export function MatchupView({
           <MatchupTimeline key={`${matchup.league_id}-${matchup.season}-${matchup.week}-${matchup.home.team_id}-${matchup.away.team_id}`}
             home={matchup.home.team_name} away={matchup.away.team_name} points={selectedGame?.timeline ?? matchup.timeline}
             liveUpdate={timelineUpdate}
-            plays={scoring?.plays} incompletePlays={scoring?.incomplete}
+            plays={matchupPlays(scoring?.plays ?? [], activeStarters)} incompletePlays={scoring?.incomplete}
             finished={finished} started={inPlay} pregame={snapshot} retryAt={selectedGame?.timeline_retry_at}
             checkedAt={currentScoreboard?.data?.checked_at ?? live.data?.checked_at}
             missingLiveForecasts={odds ? [] : lineups.flatMap(team => team.players.filter(player => {

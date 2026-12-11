@@ -81,7 +81,8 @@ def parse_games(payload, season, week):
         context = scoreboard_conditions(event, competition)
         for competitor in competition.get("competitors", []):
             team = normalize_team(competitor.get("team", {}).get("abbreviation"))
-            games[team] = {"game_state": state, "event_id": event.get("id"), "kickoff_at": event.get("date"), "game_context": context,
+            games[team] = {"game_state": state, "event_id": event.get("id"), "nfl_team_id": competitor.get("team", {}).get("id"),
+                           "kickoff_at": event.get("date"), "game_context": context,
                            "remaining_fraction": remaining_game_fraction(status) if state == "live" else None,
                            "game_detail": kind.get("shortDetail") or kind.get("detail")}
     for team in payload.get("week", {}).get("teamsOnBye", []):

@@ -7,7 +7,8 @@ const timeLabel = (iso: string) => new Date(iso).toLocaleString(undefined, {
 
 function playDetail(play: ScoringPlay) {
   const period = play.period == null ? '' : play.period > 4 ? 'OT' : `Q${play.period}`
-  return [timeLabel(play.at), play.team, [period, play.clock].filter(Boolean).join(' '), play.description].filter(Boolean).join(' · ')
+  return [timeLabel(play.at), play.team, [period, play.clock].filter(Boolean).join(' '), play.description,
+    play.matchup_credit && `In this lineup: ${play.matchup_credit}`].filter(Boolean).join(' · ')
 }
 
 function PlayMarkers({ plays, start, end }: { plays: ScoringPlay[]; start: number; end: number }) {
@@ -34,8 +35,8 @@ function PlayMarkers({ plays, start, end }: { plays: ScoringPlay[]; start: numbe
     <div ref={rail} className="relative h-8" aria-label="NFL scoring plays">
       {groups.map(group => {
         const play = group.plays[0]
-        const sameKind = group.plays.every(p => p.kind === play.kind)
-        const emblem = sameKind ? (play.kind === 'touchdown' ? 'TD' : 'FG') : '🏈'
+        const sameKind = group.plays.every(p => p.kind === play.kind && p.conversion_only === play.conversion_only)
+        const emblem = sameKind ? (play.conversion_only ? 'PAT' : play.kind === 'touchdown' ? 'TD' : 'FG') : '🏈'
         const label = group.plays.map(playDetail).join(' / ')
         return <button key={play.id} type="button" aria-label={label}
           style={{ left: `${group.x * 100}%` }}
