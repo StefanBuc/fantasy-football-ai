@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from unittest.mock import Mock
 
 import pytest
@@ -37,3 +39,25 @@ def test_failed_league_download_is_not_cached():
         cache.get(123, 2026, None, None, builder)
     assert cache.get(123, 2026, None, None, builder) is not None
     assert builder.call_count == 2
+
+
+def test_unrelated_cached_league_and_refresh_can_proceed_during_download():
+    cache = ESPNConnectionCache()
+    entered, release = Event(), Event()
+    def slow():
+        entered.set()
+        assert release.wait(5)
+        return "old"
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert cache.get(1, 2026, None, None, lambda: "cached") == "cached"
+        downloading = pool.submit(cache.get, 2, 2026, None, None, slow)
+        try:
+            assert entered.wait(2)
+            cached = pool.submit(cache.get, 1, 2026, None, None, lambda: pytest.fail("cache miss"))
+            assert cached.result(timeout=2) == "cached"
+            cache.clear()
+            assert cache.get(2, 2026, None, None, lambda: "new") == "new"
+        finally:
+            release.set()
+        assert downloading.result() == "old"
+        assert cache.get(2, 2026, None, None, lambda: pytest.fail("stale refill")) == "new"

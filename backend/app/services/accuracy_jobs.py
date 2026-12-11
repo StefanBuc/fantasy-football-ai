@@ -58,11 +58,16 @@ class AccuracyJobs:
             id INTEGER PRIMARY KEY CHECK(id=1), last_checked_at TEXT, last_error TEXT)""")
 
     def register(self, league_id, season, mode):
+        key = (f"espn:{league_id}", season)
         with self.connect() as connection:
             self.prepare(connection)
+            # Opening a tracked league should only need a read while the scheduler writes.
+            current = connection.execute("SELECT mode FROM accuracy_targets WHERE scope=? AND season=?", key).fetchone()
+            if current and current[0] == mode:
+                return
             connection.execute("""INSERT INTO accuracy_targets VALUES (?,?,?)
                 ON CONFLICT(scope,season) DO UPDATE SET mode=excluded.mode
-                WHERE accuracy_targets.mode != excluded.mode""", (f"espn:{league_id}", season, mode))
+                WHERE accuracy_targets.mode != excluded.mode""", (*key, mode))
 
     def targets(self):
         with self.connect() as connection:

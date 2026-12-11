@@ -23,6 +23,15 @@ PREGAME = datetime(2026, 11, 8, 17, tzinfo=UTC)
 KICKOFF = datetime(2026, 11, 8, 18, tzinfo=UTC)
 
 
+def test_reopening_registered_league_during_history_write():
+    accuracy_jobs.register(101, 2026, "public")
+    with prediction_history.connect() as writer:
+        writer.execute("BEGIN IMMEDIATE")
+        accuracy_jobs.register(101, 2026, "public")
+    accuracy_jobs.register(101, 2026, "saved")
+    assert accuracy_jobs.targets()[0]["mode"] == "saved"
+
+
 def schedule(**updates):
     return pd.DataFrame([{"season": 2026, "week": 10, "game_type": "REG", "home_team": "BUF",
         "away_team": "MIA", "gameday": "2026-11-08", "gametime": "13:00",
