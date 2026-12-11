@@ -11,13 +11,15 @@ function playDetail(play: ScoringPlay) {
     play.matchup_credit && `In this lineup: ${play.matchup_credit}`].filter(Boolean).join(' · ')
 }
 
-type Marker = { x: number; y: number; play: ScoringPlay }
+type Marker = { x: number; y: number; play: ScoringPlay; snapshot: number }
+type Inspection = number | string | null
 
-function PlayMarkers({ markers }: { markers: Marker[] }) {
+function PlayMarkers({ markers, inspected, onInspect, onPin }: {
+  markers: Marker[]; inspected: Inspection
+  onInspect: (playId: string | null) => void; onPin: (playId: string | null) => void
+}) {
   const rail = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 600, height: 144 })
-  const [active, setActive] = useState<string | null>(null)
-  const [pinned, setPinned] = useState<string | null>(null)
   useEffect(() => {
     const node = rail.current
     if (!node) return
@@ -31,7 +33,7 @@ function PlayMarkers({ markers }: { markers: Marker[] }) {
     if (overlap) overlap.plays.push(play)
     else groups.push({ x, y, plays: [play] })
   }
-  const selected = groups.find(g => g.plays[0].id === (active ?? pinned))
+  const selected = groups.find(g => g.plays.some(play => play.id === inspected))
   return <div ref={rail} className="pointer-events-none absolute inset-0" aria-label="Matchup scoring plays">
       {groups.map(group => {
         const play = group.plays[0]
@@ -40,10 +42,10 @@ function PlayMarkers({ markers }: { markers: Marker[] }) {
         return <button key={play.id} type="button" aria-label={label}
           style={{ left: `${group.x * 100}%`, top: `${group.y * 100}%` }}
           className="pointer-events-auto absolute grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-slate-400 bg-white text-[10px] font-black shadow-sm focus-visible:outline-2 dark:bg-slate-800"
-          onPointerEnter={e => { if (e.pointerType !== 'touch') setActive(play.id) }} onPointerLeave={() => setActive(null)}
-          onFocus={() => setActive(play.id)} onBlur={() => setActive(null)}
-          onClick={() => { setActive(null); setPinned(pinned === play.id ? null : play.id) }}
-          onKeyDown={e => { if (e.key === 'Escape') { setPinned(null); setActive(null) } }}>
+          onPointerEnter={e => { if (e.pointerType !== 'touch') onInspect(play.id) }}
+          onFocus={() => onInspect(play.id)} onBlur={() => onInspect(null)}
+          onClick={() => onPin(play.id)}
+          onKeyDown={e => { if (e.key === 'Escape') onPin(null) }}>
           {icon ? <img src={`/scoring/${icon}.png`} width={24} height={24} alt="" /> : play.conversion_points === 2 ? '+2' : 'PAT'}
           {group.plays.length > 1 && <span aria-hidden="true" className="absolute -right-2 -top-2 rounded-full bg-slate-700 px-1 text-[10px] text-white">{group.plays.length}</span>}
         </button>
@@ -62,8 +64,8 @@ export function MatchupTimeline({ home, away, points: history, liveUpdate, finis
   checkedAt?: string
   plays?: ScoringPlay[]; incompletePlays?: boolean
 }) {
-  const [selection, setSelection] = useState<number | null>(null)
-  const [hover, setHover] = useState<number | null>(null)
+  const [selection, setSelection] = useState<Inspection>(null)
+  const [hover, setHover] = useState<Inspection>(null)
   const paintId = useId()
   const panel = 'mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6'
   const lastSaved = history?.at(-1)
@@ -87,8 +89,6 @@ export function MatchupTimeline({ home, away, points: history, liveUpdate, finis
     </section>
   }
 
-  const index = Math.min(hover ?? selection ?? points.length - 1, points.length - 1)
-  const selected = points[index]
   const times = points.map(p => Date.parse(p.checked_at))
   const start = times[0]
   const end = times[times.length - 1]
@@ -106,9 +106,13 @@ export function MatchupTimeline({ home, away, points: history, liveUpdate, finis
     const elapsed = times[right] - times[left]
     let fraction = elapsed > 0 ? Math.max(0, Math.min(1, (at - times[left]) / elapsed)) : 1
     if (points[right].scoring_basis !== points[left].scoring_basis) fraction = Math.round(fraction)
-    return { play, x: (x(left) + fraction * (x(right) - x(left))) / 600,
+    return { play, snapshot: fraction < .5 ? left : right, x: (x(left) + fraction * (x(right) - x(left))) / 600,
       y: (chartY(left) + fraction * (chartY(right) - chartY(left))) / 112 }
   })
+  const inspected = hover ?? selection
+  const marker = markers.find(m => m.play.id === inspected)
+  const index = marker?.snapshot ?? Math.min(typeof inspected === 'number' ? inspected : points.length - 1, points.length - 1)
+  const selected = points[index]
   const stretches: { first: number; last: number; path: string }[] = []
   points.forEach((_, i) => {
     const coordinate = `${x(i)} ${chartY(i)}`
@@ -141,7 +145,7 @@ export function MatchupTimeline({ home, away, points: history, liveUpdate, finis
   return <section className={panel}>
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <h2 className="font-black text-slate-950">Win-chance timeline</h2>
-      <p className="text-xs text-slate-500">{selected === liveUpdate ? 'Live update' : 'Saved snapshot'} · {timeLabel(selected.checked_at)}{selected.final && (tied ? ' · Final tie' : ' · Final')}{selected.scoring_basis === 'app' && ' · Original forecast rules'}</p>
+      <p className="text-xs text-slate-500">{marker && <>Play · {timeLabel(marker.play.at)} · </>}{marker ? 'Nearest odds update' : selected === liveUpdate ? 'Live update' : 'Saved snapshot'} · {timeLabel(selected.checked_at)}{selected.final && (tied ? ' · Final tie' : ' · Final')}{selected.scoring_basis === 'app' && ' · Original forecast rules'}</p>
     </div>
     <dl className="mt-4 grid grid-cols-2 border-y border-slate-200 py-3 dark:border-slate-700">
       {series.map(s => <div key={s.pct} className={s.pct === 'away_pct' ? 'pl-3 text-right' : 'pr-3'}>
@@ -153,7 +157,7 @@ export function MatchupTimeline({ home, away, points: history, liveUpdate, finis
     </dl>
     <div className="mt-3 grid grid-cols-[2.2rem_1fr] gap-1">
       <div className="flex flex-col justify-between py-1.5 text-right text-[10px] font-bold"><span className="text-sky-700 dark:text-sky-300">100%</span><span className="text-slate-500">50%</span><span className="text-emerald-700 dark:text-emerald-300">100%</span></div>
-      <div className="relative min-w-0">
+      <div className="relative min-w-0" onPointerLeave={() => setHover(null)}>
       <svg viewBox="0 0 600 112" preserveAspectRatio="none" className="block h-36 w-full cursor-crosshair touch-pan-y sm:h-44" role="slider"
         tabIndex={0} aria-valuemin={1} aria-valuemax={points.length} aria-valuenow={index + 1}
         aria-valuetext={`${timeLabel(selected.checked_at)}, ${home} ${selected.home_pct}%`}
@@ -162,8 +166,7 @@ export function MatchupTimeline({ home, away, points: history, liveUpdate, finis
           if (next !== undefined) { e.preventDefault(); setHover(null); setSelection(next >= points.length - 1 ? null : Math.max(0, next)) }
         }}
         onPointerMove={e => { if (e.pointerType !== 'touch') setHover(nearest(e.clientX, e.currentTarget)) }}
-        onPointerLeave={() => setHover(null)}
-        onPointerDown={e => { const i = nearest(e.clientX, e.currentTarget); setSelection(i === points.length - 1 ? null : i) }}
+        onPointerDown={e => { const i = nearest(e.clientX, e.currentTarget); setHover(null); setSelection(i === points.length - 1 ? null : i) }}
         aria-label={`Recorded win chances for ${away} and ${home}. ${points.length} observations.`}>
         <defs><linearGradient id={paintId} gradientUnits="userSpaceOnUse" x1="0" y1="6" x2="0" y2="106">
           <stop offset="50%" stopColor="#38bdf8" /><stop offset="50%" stopColor="#10b981" />
@@ -174,11 +177,12 @@ export function MatchupTimeline({ home, away, points: history, liveUpdate, finis
           fill={`url(#${paintId})`} opacity=".22" />)}
         <g stroke={`url(#${paintId})`}>
           <path d={stretches.map(s => s.path).join(' ')} fill="none" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
-          {points.map((p, i) => (i === index || startsSeries(i)) && <circle key={p.checked_at} cx={x(i)} cy={chartY(i)}
+          {points.map((p, i) => ((!marker && i === index) || startsSeries(i)) && <circle key={p.checked_at} cx={x(i)} cy={chartY(i)}
             r={i === index ? 2.6 : 1.6} fill={chartY(i) === 56 ? '#94a3b8' : chartY(i) < 56 ? '#38bdf8' : '#10b981'} stroke="none" />)}
         </g>
       </svg>
-      {!!markers.length && <PlayMarkers markers={markers} />}
+      {!!markers.length && <PlayMarkers markers={markers} inspected={inspected} onInspect={setHover}
+        onPin={id => { setHover(null); setSelection(current => current === id ? null : id) }} />}
       </div>
     </div>
     <div className="ml-10 flex justify-between gap-3 text-xs text-slate-500"><span>{timeLabel(new Date(start).toISOString())}</span>
