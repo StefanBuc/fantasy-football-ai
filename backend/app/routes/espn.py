@@ -402,7 +402,7 @@ def project_league_players(
 
     players = [ESPNLeaguePlayerResponse(**item) for item in prediction_display(
         service, season, week, f"espn:{league_id}", [{**p.model_dump(), **league_values[p.espn_id]} for p in players],
-        schedule=history_schedule,
+        schedule=history_schedule, current_week=getattr(league, "current_week", None),
     )]
     return ESPNLeaguePlayersResponse(
         league_id=league_id,
@@ -970,6 +970,7 @@ def build_team_projection_response(
 
     players = [ESPNRosterProjectionResponse(**item) for item in prediction_display(
         service, season, week, f"espn:{league_id}", [{**p.model_dump(), **league_values[p.espn_id]} for p in players],
+        current_week=getattr(league, "current_week", None),
     )]
     projected_count = sum(player.status == "projected" for player in players)
     return ESPNTeamProjectionResponse(

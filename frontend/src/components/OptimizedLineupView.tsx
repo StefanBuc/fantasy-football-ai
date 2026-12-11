@@ -65,7 +65,7 @@ function OptimizerRow({ slot, player, status }: { slot: string; player: Optimize
     <div className="flex min-w-0 items-center gap-3">
       <div className="min-w-0 text-sm sm:text-base">
         {player ? <><OptimizedPlayerName player={player} />
-          {availabilityLabel(player) && <span className="ml-1 text-xs font-bold text-amber-700 dark:text-amber-300">{player.roster_designation ?? player.injury_status}</span>}
+          {availabilityLabel(player) && <span title={player.injury_type ?? undefined} className="ml-1 text-xs font-bold text-amber-700 dark:text-amber-300">{player.roster_designation ?? player.injury_status}</span>}
           <div className="sm:hidden"><PlayerGame player={player} showVenue /></div></> : <strong>Empty slot</strong>}
         <div className="mt-1 sm:hidden">{badge}</div>
       </div>

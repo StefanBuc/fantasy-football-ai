@@ -35,6 +35,7 @@ export type GameContext = {
 }
 
 export type ProjectionDisplay = {
+  injury_type?: string | null
   roster_designation?: 'Practice squad' | 'Starting kicker' | 'Backup kicker' | null
   game_context?: GameContext | null
   floor_points?: number | null

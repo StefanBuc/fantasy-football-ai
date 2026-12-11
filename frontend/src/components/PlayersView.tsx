@@ -90,7 +90,7 @@ function PlayerPoolRow({ player, live }: { player: LeaguePlayer; live?: LivePlay
               </span>
             )}
             {injury && (
-              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black uppercase text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+              <span title={player.injury_type ?? undefined} className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black uppercase text-amber-800 dark:bg-amber-950 dark:text-amber-200">
                 {injury}
               </span>
             )}

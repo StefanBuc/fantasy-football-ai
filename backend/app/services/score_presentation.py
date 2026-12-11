@@ -8,6 +8,7 @@ from app.services.projection_ranges import estimate_range
 from app.services.performance import logger
 from app.services.league_scoring import RANGE_NOTE
 from app.services.game_conditions import scheduled_conditions
+from app.services.injury_reports import injury_types
 
 
 def _practice_squad(service, season, week, players):
@@ -24,7 +25,7 @@ def _practice_squad(service, season, week, players):
     return {(row.player_id, normalize_team(row.team)) for row in confirmed.itertuples()}
 
 
-def prediction_display(service, season, week, scope, players, schedule=None):
+def prediction_display(service, season, week, scope, players, schedule=None, current_week=None):
     if not players:
         return []
     schedule = schedule if schedule is not None else getattr(getattr(service, "data", None), "schedule", None)
@@ -36,9 +37,12 @@ def prediction_display(service, season, week, scope, players, schedule=None):
     except (OSError, sqlite3.Error):
         logger.warning("Saved pregame predictions unavailable for display")
         saved = {}
+    injuries = injury_types(season) if week == current_week and any(p.get("availability") == "questionable" for p in players) else {}
     results = []
     for player in players:
         item = dict(player)
+        if item.get("availability") == "questionable":
+            item["injury_type"] = injuries.get(item.get("espn_id"))
         position = item["position"].replace("D/ST", "DST")
         frozen = frozen_player(saved, position, item.get("player_id"), item.get("team"), item.get("espn_id"))
         league_scored = "league_points" in item

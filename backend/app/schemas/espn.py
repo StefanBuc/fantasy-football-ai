@@ -87,6 +87,7 @@ class GameContext(BaseModel):
 
 
 class ProjectionDisplay(BaseModel):
+    injury_type: str | None = None
     roster_designation: Literal["Practice squad", "Starting kicker", "Backup kicker"] | None = None
     game_context: GameContext | None = None
     floor_points: float | None = None

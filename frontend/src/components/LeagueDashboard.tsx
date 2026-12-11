@@ -184,7 +184,7 @@ function PlayerRow({ player, live }: { player: RosterProjection; live?: LivePlay
 
       <div className="hidden sm:block">
         <span
-          title={statusDescription}
+          title={player.injury_type ?? statusDescription}
           className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${statusClass}`}
         >
           {playerStatusLabel(player)}
@@ -197,7 +197,7 @@ function PlayerRow({ player, live }: { player: RosterProjection; live?: LivePlay
 
       <div className="col-span-3 -mt-1 flex items-center justify-between sm:hidden">
         <p className="truncate pr-4 text-xs text-slate-400">
-          {player.adjustment_reason
+          {player.injury_type ?? player.adjustment_reason
             ?? projectionMethodDescription(player)
             ?? (player.is_on_bye
               ? 'No game scheduled this week.'

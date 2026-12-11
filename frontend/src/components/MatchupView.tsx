@@ -120,7 +120,7 @@ function MatchupPlayer({ player, live }: { player: RosterProjection; live?: Live
           )}
           {showInjury && (
             <span
-              title={player.adjustment_reason ?? undefined}
+              title={player.injury_type ?? player.adjustment_reason ?? undefined}
               className={`ml-2 inline-flex rounded px-1.5 py-0.5 align-middle text-[9px] font-black uppercase tracking-wide ${
                 player.availability === 'unavailable'
                   ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200'
