@@ -18,7 +18,7 @@ def test_kicker_chart_selects_last_unambiguous_rank_before_each_kickoff():
                           row("KC", "2025-11-27T18:00Z", "new", 1),
                           row("KC", "2025-11-27T18:00Z", "old", 2),
                           row("KC", "2025-11-28T02:00Z", "late", 1),
-                          row("LA", "2025-11-10T14:00Z", "stale", 1)])
+                          row("LA", "2025-11-10T14:00Z", "stale", 1)], index=[0, 1, 2, 0, 1])
     chart = kicker_chart(depth, games, 2025, 13)
     assert {team: p.player_id for team, p in kicker_starters(chart).items()} == {"KC": "new"}
     assert not kicker_starters(chart.assign(depth_team=1))

@@ -13,11 +13,11 @@ def kicker_chart(depth, schedule, season, week):
             return pd.DataFrame()
         rows = depth.loc[depth.pos_abb.isin(["K", "PK"]) & (depth.pos_grp == "Special Teams")].copy()
         rows["team"] = rows.team.map(normalize_team)
-        times = pd.to_datetime(rows.dt, utc=True, errors="coerce")
+        rows["snapshot"] = pd.to_datetime(rows.dt, utc=True, errors="coerce")
         kickoff = pd.to_datetime(rows.team.map({t: g[1] for t, g in games.items()}), utc=True)
         # A future week's chart may not be published. Do not carry assignments indefinitely.
-        rows = rows.loc[(times < kickoff) & (times <= pd.Timestamp.now(tz="UTC"))
-                        & (times >= kickoff - pd.Timedelta(days=7))].assign(snapshot=times)
+        rows = rows.loc[(rows.snapshot < kickoff) & (rows.snapshot <= pd.Timestamp.now(tz="UTC"))
+                        & (rows.snapshot >= kickoff - pd.Timedelta(days=7))]
         rows = rows.loc[rows.snapshot == rows.groupby("team").snapshot.transform("max")]
         rows = rows.rename(columns={"pos_rank": "depth_team"})
     else:
