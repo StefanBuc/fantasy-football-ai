@@ -11,36 +11,36 @@ function playDetail(play: ScoringPlay) {
     play.matchup_credit && `In this lineup: ${play.matchup_credit}`].filter(Boolean).join(' · ')
 }
 
-function PlayMarkers({ plays, start, end }: { plays: ScoringPlay[]; start: number; end: number }) {
+type Marker = { x: number; y: number; play: ScoringPlay }
+
+function PlayMarkers({ markers }: { markers: Marker[] }) {
   const rail = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(600)
+  const [size, setSize] = useState({ width: 600, height: 144 })
   const [active, setActive] = useState<string | null>(null)
   const [pinned, setPinned] = useState<string | null>(null)
   useEffect(() => {
     const node = rail.current
     if (!node) return
-    const observer = new ResizeObserver(() => setWidth(node.clientWidth))
+    const observer = new ResizeObserver(() => setSize({ width: node.clientWidth, height: node.clientHeight }))
     observer.observe(node)
     return () => observer.disconnect()
   }, [])
-  const groups: { x: number; plays: ScoringPlay[] }[] = []
-  for (const play of plays) {
-    const x = end > start ? .01 + .98 * (Date.parse(play.at) - start) / (end - start) : .5
-    const last = groups.at(-1)
-    if (last && (x - last.x) * width < 35) last.plays.push(play)
-    else groups.push({ x, plays: [play] })
+  const groups: { x: number; y: number; plays: ScoringPlay[] }[] = []
+  for (const { play, x, y } of markers) {
+    const overlap = groups.find(g => Math.abs(x - g.x) * size.width < 36 && Math.abs(y - g.y) * size.height < 24)
+    if (overlap) overlap.plays.push(play)
+    else groups.push({ x, y, plays: [play] })
   }
   const selected = groups.find(g => g.plays[0].id === (active ?? pinned))
-  return <div className="col-start-2 min-w-0">
-    <div ref={rail} className="relative h-8" aria-label="NFL scoring plays">
+  return <div ref={rail} className="pointer-events-none absolute inset-0" aria-label="Matchup scoring plays">
       {groups.map(group => {
         const play = group.plays[0]
         const sameKind = group.plays.every(p => p.kind === play.kind && p.conversion_only === play.conversion_only)
         const emblem = sameKind ? (play.conversion_only ? 'PAT' : play.kind === 'touchdown' ? 'TD' : 'FG') : '🏈'
         const label = group.plays.map(playDetail).join(' / ')
         return <button key={play.id} type="button" aria-label={label}
-          style={{ left: `${group.x * 100}%` }}
-          className="absolute top-1 -translate-x-1/2 rounded-md border border-amber-400 bg-amber-50 px-1 py-0.5 text-[10px] font-black text-amber-900 focus-visible:outline-2 dark:bg-amber-950 dark:text-amber-200"
+          style={{ left: `${group.x * 100}%`, top: `${group.y * 100}%` }}
+          className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 rounded-full border border-amber-400 bg-amber-50 px-1.5 py-0.5 text-[10px] font-black text-amber-900 shadow-sm focus-visible:outline-2 dark:bg-amber-950 dark:text-amber-200"
           onPointerEnter={e => { if (e.pointerType !== 'touch') setActive(play.id) }} onPointerLeave={() => setActive(null)}
           onFocus={() => setActive(play.id)} onBlur={() => setActive(null)}
           onClick={() => { setActive(null); setPinned(pinned === play.id ? null : play.id) }}
@@ -48,8 +48,7 @@ function PlayMarkers({ plays, start, end }: { plays: ScoringPlay[]; start: numbe
           {emblem}{group.plays.length > 1 && `·${group.plays.length}`}
         </button>
       })}
-    </div>
-    {selected && <ul className="mb-2 max-h-36 space-y-1 overflow-auto rounded-lg bg-slate-100 p-2 text-xs dark:bg-slate-800">
+    {selected && <ul className={`pointer-events-auto absolute inset-x-2 z-10 max-h-[48%] space-y-1 overflow-auto rounded-lg border border-slate-300 bg-white p-2 text-xs shadow dark:border-slate-600 dark:bg-slate-800 ${selected.y < .5 ? 'bottom-0' : 'top-0'}`}>
       {selected.plays.map(play => <li key={play.id}>{playDetail(play)}</li>)}
     </ul>}
   </div>
@@ -83,7 +82,7 @@ export function MatchupTimeline({ home, away, points: history, liveUpdate, finis
       ? `Live capture failed. Scheduled retry: ${timeLabel(retryAt)}.` : started
       ? 'Waiting for the first complete live odds snapshot. This view refreshes automatically.'
       : 'Live tracking begins when a starter in this matchup plays.'}</p>
-    {!!plays.length && <PlayMarkers plays={plays} start={Date.parse(plays[0].at)} end={Date.parse(plays[plays.length - 1].at)} />}
+    {!!plays.length && <ul className="mt-2 space-y-1 text-xs">{plays.map(play => <li key={play.id}>{playDetail(play)}</li>)}</ul>}
     {incompletePlays && <p className="text-xs text-slate-500">Some NFL scoring plays are temporarily unavailable.</p>}
     </section>
   }
@@ -91,8 +90,8 @@ export function MatchupTimeline({ home, away, points: history, liveUpdate, finis
   const index = Math.min(hover ?? selection ?? points.length - 1, points.length - 1)
   const selected = points[index]
   const times = points.map(p => Date.parse(p.checked_at))
-  const start = plays.length ? Math.min(times[0], Date.parse(plays[0].at)) : times[0]
-  const end = plays.length ? Math.max(times[times.length - 1], Date.parse(plays[plays.length - 1].at)) : times[times.length - 1]
+  const start = times[0]
+  const end = times[times.length - 1]
   const span = end - start
   const x = (i: number) => span ? 6 + 588 * (times[i] - start) / span : 300
   const y = (pct: number) => 106 - pct
@@ -101,6 +100,17 @@ export function MatchupTimeline({ home, away, points: history, liveUpdate, finis
     i > 0 && gap(i) && point.scoring_basis === points[i - 1].scoring_basis ? [i] : [])
   // A final tie has zero wins for both teams. Place it on the neutral line.
   const chartY = (i: number) => y(points[i].final && points[i].home_pct === 0 && points[i].away_pct === 0 ? 50 : points[i].home_pct)
+  const markers = plays.map(play => {
+    const at = Date.parse(play.at)
+    const next = times.findIndex(t => t >= at)
+    const right = next < 0 ? times.length - 1 : next
+    const left = Math.max(0, right - 1)
+    const elapsed = times[right] - times[left]
+    let fraction = elapsed > 0 ? Math.max(0, Math.min(1, (at - times[left]) / elapsed)) : 1
+    if (points[right].scoring_basis !== points[left].scoring_basis) fraction = Math.round(fraction)
+    return { play, x: (x(left) + fraction * (x(right) - x(left))) / 600,
+      y: (chartY(left) + fraction * (chartY(right) - chartY(left))) / 112 }
+  })
   const stretches: { first: number; last: number; path: string }[] = []
   points.forEach((_, i) => {
     const coordinate = `${x(i)} ${chartY(i)}`
@@ -145,7 +155,8 @@ export function MatchupTimeline({ home, away, points: history, liveUpdate, finis
     </dl>
     <div className="mt-3 grid grid-cols-[2.2rem_1fr] gap-1">
       <div className="flex flex-col justify-between py-1.5 text-right text-[10px] font-bold"><span className="text-sky-700 dark:text-sky-300">100%</span><span className="text-slate-500">50%</span><span className="text-emerald-700 dark:text-emerald-300">100%</span></div>
-      <svg viewBox="0 0 600 112" preserveAspectRatio="none" className="h-36 w-full cursor-crosshair touch-pan-y sm:h-44" role="slider"
+      <div className="relative min-w-0">
+      <svg viewBox="0 0 600 112" preserveAspectRatio="none" className="block h-36 w-full cursor-crosshair touch-pan-y sm:h-44" role="slider"
         tabIndex={0} aria-valuemin={1} aria-valuemax={points.length} aria-valuenow={index + 1}
         aria-valuetext={`${timeLabel(selected.checked_at)}, ${home} ${selected.home_pct}%`}
         onKeyDown={e => {
@@ -174,7 +185,8 @@ export function MatchupTimeline({ home, away, points: history, liveUpdate, finis
             r={i === index ? 2.6 : 1.6} fill={chartY(i) === 56 ? '#94a3b8' : chartY(i) < 56 ? '#38bdf8' : '#10b981'} stroke="none" />)}
         </g>
       </svg>
-      {!!plays.length && <PlayMarkers plays={plays} start={start} end={end} />}
+      {!!markers.length && <PlayMarkers markers={markers} />}
+      </div>
     </div>
     <div className="ml-10 flex justify-between gap-3 text-xs text-slate-500"><span>{timeLabel(new Date(start).toISOString())}</span>
       {span > 0 && <span>{timeLabel(new Date(end).toISOString())}</span>}</div>
