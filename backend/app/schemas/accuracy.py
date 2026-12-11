@@ -119,12 +119,20 @@ class ESPNComparison(ESPNMetrics):
     by_position: list[PositionESPNMetrics]
 
 
+class MatchupCalibrationBand(BaseModel):
+    lower_pct: int
+    count: int
+    wins: int
+    mean_forecast_pct: float | None
+
+
 class MatchupAccuracy(BaseModel):
     label: str
     graded: int
     brier: float | None
     favorites: int
     favorite_wins: int
+    bands: list[MatchupCalibrationBand] | None = None
 
 
 class AccuracyReport(BaseModel):

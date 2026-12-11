@@ -13,6 +13,19 @@ let compiled=ts.transpileModule(await readFile(new URL('../src/components/Accura
 compiled=compiled.replaceAll('react/jsx-runtime',pathToFileURL(require.resolve('react/jsx-runtime')).href)
 const {AccuracyInsights}=await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
 const render=report=>renderToStaticMarkup(createElement(AccuracyInsights,{report}))
+
+test('matchup calibration shows observed wins and distinguishes missing checkpoints from winless favorites', async () => {
+  const source = await readFile(new URL('../src/components/MatchupAccuracyPanel.tsx', import.meta.url), 'utf8')
+  const js = ts.transpileModule(source, {compilerOptions: {jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext}}).outputText
+    .replaceAll('react/jsx-runtime', pathToFileURL(require.resolve('react/jsx-runtime')).href)
+    .replace("from 'react'", `from '${pathToFileURL(require.resolve('react')).href}'`)
+  const { MatchupAccuracyPanel } = await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`)
+  const row = {label: 'Sunday 4:30 PM ET', favorites: 1, graded: 1, brier: .49,
+    bands: [{lower_pct: 70, count: 1, wins: 0, mean_forecast_pct: 70}]}
+  const show = data => renderToStaticMarkup(createElement(MatchupAccuracyPanel, {rows: [data], className: ''}))
+  assert.match(show(row), />70.0%<\/td><td>0.0%<\/td><td>0 \/ 1</)
+  assert.match(show({...row, graded: 0, favorites: 0}), /No completed matchup has a saved forecast/)
+})
 const empty={
   range_coverage:{count:0,inside:0,below:0,above:0,missing:5,coverage_pct:null,average_width:null,by_position:[]},
   error_distribution:{count:0,median_absolute_error:null,p90_absolute_error:null,rmse:null,within_two_pct:null,within_five_pct:null,within_ten_pct:null,buckets:[]},

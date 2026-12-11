@@ -288,7 +288,8 @@ export type ESPNMetrics = {
 }
 
 export type AccuracyReport = {
-  matchup_accuracy?: { label: string; graded: number; brier: number | null; favorites: number; favorite_wins: number }[] | null
+  matchup_accuracy?: { label: string; graded: number; brier: number | null; favorites: number; favorite_wins: number;
+    bands?: { lower_pct: number; count: number; wins: number; mean_forecast_pct: number | null }[] | null }[] | null
   season: number
   scoring: string
   summary: AccuracyMetrics

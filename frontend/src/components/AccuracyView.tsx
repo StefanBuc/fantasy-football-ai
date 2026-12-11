@@ -3,6 +3,7 @@ import { getAccuracy, syncAccuracy, getAutomationStatus } from '../lib/api'
 import type { AccuracyReport, AccuracyRosterCategory, ESPNLeague, AutomationStatus } from '../types/api'
 import { AccuracyAlerts, AccuracyAutomation } from './AccuracyAutomation'
 import { AccuracyInsights } from './AccuracyInsights'
+import { MatchupAccuracyPanel } from './MatchupAccuracyPanel'
 
 const positions = ['QB', 'RB', 'WR', 'TE', 'K', 'DST']
 const weeks = Array.from({ length: 18 }, (_, i) => i + 1)
@@ -163,17 +164,7 @@ export function AccuracyView({ league }: { league: ESPNLeague }) {
         </div>
         <p className="text-xs text-slate-500">Lower absolute error is better. Signed error = projected minus actual: positive means overprediction. Averages use scored predictions only.</p>
         <AccuracyInsights report={report} />
-        {report.matchup_accuracy && <section className={panelClass}>
-          <h2 className="font-black">Matchup win-chance accuracy</h2>
-          <p className="mt-2 text-sm text-slate-500">Each matchup counts once per forecast after a final score is recorded. Tied games are excluded. A lower Brier score is better. Always predicting 50% scores 0.250.</p>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            {report.matchup_accuracy.map(row => <div key={row.label}>
-              <h3 className="font-bold">{row.label}</h3>
-              <p className="text-sm">{row.graded ? `${row.brier?.toFixed(3)} Brier · ${row.graded} graded` : 'Waiting for a forecast and final score'}</p>
-              {row.favorites > 0 && <p className="text-sm text-slate-500">Favorite won {row.favorite_wins} of {row.favorites}</p>}
-            </div>)}
-          </div>
-        </section>}
+        {report.matchup_accuracy && <MatchupAccuracyPanel rows={report.matchup_accuracy} className={panelClass} />}
 
         {report.summary.saved === 0 ? <section className={`${panelClass} py-12 text-center`}>
           <h2 className="text-lg font-black">No saved predictions for these filters yet</h2>
