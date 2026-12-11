@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getOptimizedLineup } from '../lib/api'
-import { lineupSwaps } from '../lib/lineupSwaps'
+import { lineupSwaps, summarizeAdvice } from '../lib/lineupSwaps'
 import { PlayerGame, RosterPosition, RosterTable, TeamAvatar } from './RosterLayout'
-import type { ESPNLeague, OptimizedLineupResponse, OptimizerPlayer } from '../types/api'
+import type { ESPNLeague, OptimizedLineupResponse, OptimizerOutcome, OptimizerPlayer } from '../types/api'
 import type { ConnectionMode } from './LeagueDashboard'
 
 const weeks = Array.from({ length: 18 }, (_, index) => index + 1)
@@ -11,6 +11,24 @@ const slotLabel = (value: string | null) => value === 'OP' ? 'Superflex' : value
 const panel = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm'
 const control = 'h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-bold focus:border-emerald-500'
 const signedPoints = (value: number) => (value > 0 ? '+' : '') + value.toFixed(1)
+
+function AdviceBreakdown({ outcomes }: { outcomes: OptimizerOutcome[] }) {
+  const stats = summarizeAdvice(outcomes)
+  return <>
+    <div className="my-3 grid gap-3 sm:grid-cols-2">
+      {(['bench', 'free_agent'] as const).map(source => {
+        const group = stats[source]
+        return <div key={source} className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+          <h3 className="font-bold">{source === 'bench' ? 'Starts from your bench' : 'Free-agent pickups'}</h3>
+          <p>{group.graded ? `${signedPoints(group.points)} net pts · ${group.improved} of ${group.graded} improved the lineup` : 'No graded moves yet'}</p>
+          {group.pending > 0 && <p className="text-sm text-slate-500">{group.pending} awaiting final points</p>}
+        </div>
+      })}
+    </div>
+    <p className="text-xs text-slate-500">Each distinct swap counts once per week in its group. Net points compare the incoming player with the starter who leaves the lineup.</p>
+    {outcomes.some(row => row.moves == null) && <p className="mt-1 text-xs text-slate-500">Older recommendations have a lineup total only.</p>}
+  </>
+}
 
 export function OptimizedPlayerName({ player }: { player: OptimizerPlayer }) {
   return <span className="font-extrabold text-slate-950 dark:text-white">{player.player_name}
@@ -171,6 +189,7 @@ export function OptimizedLineupView({ league, connectionMode, selectedTeamId, we
       <details className={panel}>
         <summary className="cursor-pointer font-black">Did the optimizer’s advice pay off?</summary>
         <p className="mt-3 text-sm text-slate-500">The latest 20 distinct recommendations for this team and season. Each compares the original projected gain with the points you would have gained or lost by making all the suggested changes.</p>
+        {!!data.outcomes?.length && <AdviceBreakdown outcomes={data.outcomes} />}
         {data.outcomes?.length ? <ul className="mt-2 divide-y divide-slate-200 dark:divide-slate-700">
           {data.outcomes.map(row => <li key={JSON.stringify([row.week, row.starts, row.benches])} className="py-3 text-sm">
             <p className="font-bold">Week {row.week} · Projected {row.projected === null ? '—' : signedPoints(row.projected)} · {row.actual === null ? 'Awaiting final points' : `Actual ${signedPoints(row.actual)}`}</p>

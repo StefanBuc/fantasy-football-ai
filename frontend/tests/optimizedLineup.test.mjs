@@ -6,7 +6,17 @@ import { pathToFileURL } from 'node:url'
 import ts from 'typescript'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { lineupSwaps } from '../src/lib/lineupSwaps.ts'
+import { lineupSwaps, summarizeAdvice } from '../src/lib/lineupSwaps.ts'
+
+test('breakdown counts unique weekly swaps, including ties, losses and pending results', () => {
+  const bench = { source: 'bench', starter: 2, replaced: 1, actual: 3 }
+  const pickup = { source: 'free_agent', starter: 3, replaced: 4, actual: -2 }
+  assert.deepEqual(summarizeAdvice([
+    { week: 13, moves: [bench, pickup] }, { week: 13, moves: [bench] }, { week: 12 },
+    { week: 14, moves: [{ ...bench, actual: 0 }, { ...pickup, actual: null }] },
+  ]), { bench: { improved: 1, graded: 2, points: 3, pending: 0 },
+    free_agent: { improved: 0, graded: 1, points: -2, pending: 1 } })
+})
 
 const require = createRequire(import.meta.url)
 async function componentUrl(name, rosterLayout) {

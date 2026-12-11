@@ -1,4 +1,28 @@
-import type { OptimizedLineupResponse, OptimizerPlayer } from '../types/api'
+import type { OptimizedLineupResponse, OptimizerOutcome, OptimizerPlayer } from '../types/api'
+
+export function summarizeAdvice(outcomes: OptimizerOutcome[]) {
+  const stats = {
+    bench: { improved: 0, graded: 0, points: 0, pending: 0 },
+    free_agent: { improved: 0, graded: 0, points: 0, pending: 0 },
+  }
+  const seen = new Set<string>()
+  for (const outcome of outcomes) {
+    for (const move of outcome.moves ?? []) {
+      const key = JSON.stringify([outcome.week, move.source, move.starter, move.replaced])
+      if (seen.has(key)) continue
+      seen.add(key)
+      const group = stats[move.source]
+      if (move.actual === null) {
+        group.pending++
+      } else {
+        group.graded++
+        if (move.actual > 0) group.improved++
+        group.points += move.actual
+      }
+    }
+  }
+  return stats
+}
 
 const slotAliases: Record<string, string> = { FLEX: 'RB/WR/TE', SUPERFLEX: 'OP', DST: 'D/ST' }
 

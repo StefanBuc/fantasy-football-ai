@@ -228,12 +228,20 @@ class LineupChange(BaseModel):
     reason: str
 
 
+class OptimizerMoveOutcome(BaseModel):
+    source: Literal["bench", "free_agent"]
+    starter: int
+    replaced: int | None
+    actual: float | None
+
+
 class OptimizerOutcome(BaseModel):
     week: int
     starts: list[str]
     benches: list[str]
     projected: float | None
     actual: float | None
+    moves: list[OptimizerMoveOutcome] | None = None
 
 
 class OptimizedLineupResponse(BaseModel):

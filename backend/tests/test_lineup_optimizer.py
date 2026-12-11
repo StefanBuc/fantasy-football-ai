@@ -41,7 +41,8 @@ def test_optimizer_records_once_and_grades_net_starter_changes(tmp_path, monkeyp
     def check(week=13):
         return optimizer_history.track_recommendation(5, 2026, 1, week, result, history=history)
 
-    assert check() == [dict(week=13, starts=["Player 2"], benches=["Player 1"], projected=3, actual=None)]
+    moves = [dict(source="bench", starter=2, replaced=1, actual=None)]
+    assert check() == [dict(week=13, starts=["Player 2"], benches=["Player 1"], projected=3, actual=None, moves=moves)]
     with history.connect() as db:
         for player_id, score in [(1, 20), (2, 18)]:
             db.execute("""INSERT INTO predictions(scope,season,week,player_id,position,team,opponent_team,
@@ -49,6 +50,11 @@ def test_optimizer_records_once_and_grades_net_starter_changes(tmp_path, monkeyp
                 league_espn_id,league_points,actual_points) VALUES('espn:5',2026,13,?,'QB','BUF','MIA',10,
                 'model','v','r','t','t','t',?,10,?)""", (str(player_id), player_id, score))
     assert len(check()) == 1 and check()[0]["actual"] == -2
+    assert check()[0]["moves"][0]["actual"] == -2
+    # A plan saved by an older release has no record of who was a free agent.
+    with history.connect() as db:
+        db.execute("DELETE FROM optimizer_swaps")
+    assert check()[0]["moves"] is None and check()[0]["actual"] == -2
     monkeypatch.setattr(optimizer_history, "utc_now", lambda: FUTURE)
     assert [row["week"] for row in check(14)] == [13]
 
@@ -64,6 +70,29 @@ def test_flex_assignment_maximizes_total_without_using_a_player_twice():
     assert result['optimized_points'] == 39
     assert result['improvement'] == 1
     assert {change.action for change in result['changes']} == {'bench', 'start', 'move'}
+
+
+def test_advice_sources_follow_flex_moves_and_credit_an_empty_slot(tmp_path, monkeypatch):
+    from app.services import optimizer_history
+    from app.services.prediction_history import PredictionHistory
+    history = PredictionHistory(tmp_path / "mixed.db")
+    monkeypatch.setattr(optimizer_history, "utc_now", lambda: NOW)
+    new_rb = player(2, 19, "RB", is_free_agent=True)
+    new_rb.eligible_slots = ["RB"]
+    roster = [player(1, 20, "RB", "RB"), new_rb, player(3, 18, "WR", "FLEX", is_on_bye=True), player(4, 12)]
+    result = optimize_lineup(roster, {"QB": 1, "RB": 1, "FLEX": 1}, NOW)
+    def outcomes():
+        return optimizer_history.track_recommendation(5, 2026, 1, 13, result, history=history)[0]
+    assert outcomes()["actual"] is None
+    with history.connect() as db:
+        db.execute("""INSERT INTO predictions(scope,season,week,player_id,position,team,opponent_team,
+            predicted_points,projection_method,model_version,model_revision,generated_at,recorded_at,kickoff,
+            league_espn_id,league_points,actual_points) VALUES('espn:5',2026,13,'2','RB','BUF','MIA',
+            19,'model','v','r','t','t','t',2,19,8)""")
+    row = outcomes()
+    assert row["moves"] == [dict(source="bench", starter=4, replaced=None, actual=None),
+                            dict(source="free_agent", starter=2, replaced=3, actual=8)]
+    assert row["actual"] is None
 
 
 def test_free_agent_upgrade_is_suggested_even_when_roster_is_full():

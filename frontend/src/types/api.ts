@@ -404,8 +404,17 @@ export type LineupChange = {
   reason: string
 }
 
+export type OptimizerOutcome = {
+  week: number
+  starts: string[]
+  benches: string[]
+  projected: number | null
+  actual: number | null
+  moves?: { source: 'bench' | 'free_agent'; starter: number; replaced: number | null; actual: number | null }[] | null
+}
+
 export type OptimizedLineupResponse = {
-  outcomes?: { week: number; starts: string[]; benches: string[]; projected: number | null; actual: number | null }[] | null
+  outcomes?: OptimizerOutcome[] | null
   season: number
   week: number
   team_id: number
