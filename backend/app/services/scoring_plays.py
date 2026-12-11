@@ -17,6 +17,24 @@ def resource_id(resource):
     return int(value) if str(value).isdigit() else None
 
 
+def touchdown_type(play_type, description, participants):
+    # ESPN can append the extra-point or two-point play to the TD description.
+    scoring_text = re.split(r"\s*\(|\b(?:two|2)[ -]point\b", description.lower(), maxsplit=1)[0]
+    if re.search(r"intercept|fumble|return|blocked|defensive", f"{play_type} {scoring_text}"):
+        return None
+    for text in (play_type, scoring_text):
+        if re.search(r"\b(?:pass(?:ing|ed)?|reception)\b", text):
+            return "passing"
+        if re.search(r"\b(?:rush(?:ing|ed)?|run|scramble[ds]?)\b", text):
+            return "rushing"
+    roles = {p.get("type") for p in participants}
+    if roles & {"passer", "receiver"} and "rusher" not in roles:
+        return "passing"
+    if "rusher" in roles and not roles & {"passer", "receiver"}:
+        return "rushing"
+    return None
+
+
 def parse_scoring_plays(records, event):
     plays = {}
     for play in records:
@@ -50,6 +68,7 @@ def parse_scoring_plays(records, event):
                               kind=kind, description=description, nfl_team_id=resource_id(play.get("team")),
                               athlete_ids=ids(roles), conversion_ids=extra, conversion_points=conversion.get("value"),
                               defense_score=defensive,
+                              touchdown_type=touchdown_type(play_type, description, participants) if kind == "touchdown" else None,
                               period=(play.get("period") or {}).get("number"), clock=(play.get("clock") or {}).get("displayValue"))
     return list(plays.values())
 

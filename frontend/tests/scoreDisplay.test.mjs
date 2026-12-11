@@ -128,7 +128,9 @@ test('timeline bridges long recording gaps only when both snapshots use the same
   assert.ok(markers.includes('Andy Borregales 47 Yd Field Goal') && markers.includes('/scoring/field-goal.png') && markers.includes('Q3 7:04'))
   for (const [fields, expected] of [
     [{ kind: 'touchdown' }, '/scoring/touchdown.png'],
-    [{ kind: 'touchdown', conversion_only: true, conversion_points: 1 }, '/scoring/extra-point.png'],
+    [{ kind: 'touchdown', touchdown_type: 'passing' }, '/scoring/passing-touchdown.png'],
+    [{ kind: 'touchdown', touchdown_type: 'rushing' }, '/scoring/rushing-touchdown.png'],
+    [{ kind: 'touchdown', touchdown_type: 'rushing', conversion_only: true, conversion_points: 1 }, '/scoring/extra-point.png'],
     [{ kind: 'touchdown', conversion_only: true, conversion_points: 2 }, '+2'],
   ]) {
     assert.ok(render('2026-12-11T03:41:11Z', first.scoring_basis, undefined, [{ ...play, ...fields }]).includes(expected))

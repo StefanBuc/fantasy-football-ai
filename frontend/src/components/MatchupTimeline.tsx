@@ -7,7 +7,9 @@ const timeLabel = (iso: string) => new Date(iso).toLocaleString(undefined, {
 
 function playDetail(play: ScoringPlay) {
   const period = play.period == null ? '' : play.period > 4 ? 'OT' : `Q${play.period}`
-  return [timeLabel(play.at), play.team, [period, play.clock].filter(Boolean).join(' '), play.description,
+  const touchdown = !play.conversion_only && play.kind === 'touchdown' && play.touchdown_type
+  return [timeLabel(play.at), play.team, [period, play.clock].filter(Boolean).join(' '),
+    touchdown && (touchdown === 'rushing' ? 'Rushing TD' : 'Passing TD'), play.description,
     play.matchup_credit && `In this lineup: ${play.matchup_credit}`].filter(Boolean).join(' · ')
 }
 
@@ -37,7 +39,9 @@ function PlayMarkers({ markers, inspected, onInspect, onPin }: {
   return <div ref={rail} className="pointer-events-none absolute inset-0" aria-label="Matchup scoring plays">
       {groups.map(group => {
         const play = group.plays[0]
-        const icon = play.conversion_only ? (play.conversion_points === 1 ? 'extra-point' : null) : play.kind
+        let icon: string | null = play.kind
+        if (play.conversion_only) icon = play.conversion_points === 1 ? 'extra-point' : null
+        else if (play.kind === 'touchdown' && play.touchdown_type) icon = `${play.touchdown_type}-touchdown`
         const label = group.plays.map(playDetail).join(' / ')
         return <button key={play.id} type="button" aria-label={label}
           style={{ left: `${group.x * 100}%`, top: `${group.y * 100}%` }}
