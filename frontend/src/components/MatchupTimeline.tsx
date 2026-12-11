@@ -95,9 +95,7 @@ export function MatchupTimeline({ home, away, points: history, liveUpdate, finis
   const span = end - start
   const x = (i: number) => span ? 6 + 588 * (times[i] - start) / span : 300
   const y = (pct: number) => 106 - pct
-  const gap = (i: number) => i === 0 || points[i].scoring_basis !== points[i - 1].scoring_basis || times[i] - times[i - 1] > 15 * 60_000
-  const gaps = points.flatMap((point, i) =>
-    i > 0 && gap(i) && point.scoring_basis === points[i - 1].scoring_basis ? [i] : [])
+  const startsSeries = (i: number) => i === 0 || points[i].scoring_basis !== points[i - 1].scoring_basis
   // A final tie has zero wins for both teams. Place it on the neutral line.
   const chartY = (i: number) => y(points[i].final && points[i].home_pct === 0 && points[i].away_pct === 0 ? 50 : points[i].home_pct)
   const markers = plays.map(play => {
@@ -114,7 +112,7 @@ export function MatchupTimeline({ home, away, points: history, liveUpdate, finis
   const stretches: { first: number; last: number; path: string }[] = []
   points.forEach((_, i) => {
     const coordinate = `${x(i)} ${chartY(i)}`
-    if (gap(i)) stretches.push({ first: i, last: i, path: `M${coordinate}` })
+    if (startsSeries(i)) stretches.push({ first: i, last: i, path: `M${coordinate}` })
     else {
       const stretch = stretches[stretches.length - 1]
       stretch.path += ` L${coordinate}`
@@ -132,7 +130,7 @@ export function MatchupTimeline({ home, away, points: history, liveUpdate, finis
   const events = points.flatMap((p, i) => {
     const previous = points[i - 1]
     if (p.final && !previous?.final) return [{ i, label: 'Final score' }]
-    if (!previous || gap(i)) return []
+    if (!previous || startsSeries(i) || times[i] - times[i - 1] > 15 * 60_000) return []
     const lead = Math.sign(p.home_score - p.away_score)
     const swing = p.home_pct - previous.home_pct
     if (lead !== Math.sign(previous.home_score - previous.away_score)) {
@@ -174,14 +172,9 @@ export function MatchupTimeline({ home, away, points: history, liveUpdate, finis
           vectorEffect="non-scaling-stroke" className={pct === 50 ? 'text-slate-400' : 'text-slate-200 dark:text-slate-700'} />)}
         {stretches.map(s => <path key={s.first} d={`${s.path} L${x(s.last)} 56 L${x(s.first)} 56 Z`}
           fill={`url(#${paintId})`} opacity=".22" />)}
-        {events.map(event => <line key={event.i} x1={x(event.i)} x2={x(event.i)} y1="5" y2="106" stroke="currentColor" strokeDasharray="1 5" className="text-amber-500"><title>{event.label}</title></line>)}
-        <line x1={x(index)} x2={x(index)} y1="4" y2="108" stroke="currentColor" strokeDasharray="3 3" className="text-slate-400" />
         <g stroke={`url(#${paintId})`}>
-          {gaps.map(i => <line key={points[i].checked_at} x1={x(i - 1)} x2={x(i)}
-            y1={chartY(i - 1)} y2={chartY(i)}
-            strokeWidth="2" strokeDasharray="5 5" vectorEffect="non-scaling-stroke" opacity=".65" />)}
           <path d={stretches.map(s => s.path).join(' ')} fill="none" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
-          {points.map((p, i) => (i === index || gap(i)) && <circle key={p.checked_at} cx={x(i)} cy={chartY(i)}
+          {points.map((p, i) => (i === index || startsSeries(i)) && <circle key={p.checked_at} cx={x(i)} cy={chartY(i)}
             r={i === index ? 2.6 : 1.6} fill={chartY(i) === 56 ? '#94a3b8' : chartY(i) < 56 ? '#38bdf8' : '#10b981'} stroke="none" />)}
         </g>
       </svg>
@@ -191,7 +184,6 @@ export function MatchupTimeline({ home, away, points: history, liveUpdate, finis
     <div className="ml-10 flex justify-between gap-3 text-xs text-slate-500"><span>{timeLabel(new Date(start).toISOString())}</span>
       {span > 0 && <span>{timeLabel(new Date(end).toISOString())}</span>}</div>
     {incompletePlays && <p className="ml-10 mt-2 text-xs text-slate-500">Some NFL scoring plays are temporarily unavailable.</p>}
-    {gaps.length > 0 && <p className="ml-10 mt-2 text-xs text-slate-500">Dashed lines connect updates recorded more than 15 minutes apart.</p>}
     {started && !finished && !liveUpdate && <p className="ml-10 mt-2 text-xs text-slate-500">Showing saved odds while the latest scores and player forecasts are being checked.</p>}
     {events.length > 0 && <details className="mt-3 text-xs"><summary className="cursor-pointer font-bold">Key moments ({events.length})</summary>
       <ul className="mt-2 space-y-1">{events.map(({ i, label }) => <li key={i}><button type="button"
