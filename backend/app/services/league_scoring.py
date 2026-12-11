@@ -84,10 +84,10 @@ def scoring_lines(league, sources, season):
     """Read complete cards in batches, reusing the same season data for future trade weeks."""
     positions = {pid: p.position.replace("D/ST", "DST") for pid, p in sources.items()}
 
-    def player_lines(pid):
+    def player_lines(pid, covered=()):
         return {int(w): paired_scores(positions[pid], entry)
                 for w, entry in (getattr(sources[pid], "stats", {}) or {}).items()
-                if str(w).isdigit() and int(w) > 0 and isinstance(entry, dict)}
+                if str(w).isdigit() and int(w) > 0 and int(w) not in covered and isinstance(entry, dict)}
     if not sources or not getattr(league, "league_id", None):
         return {pid: player_lines(pid) for pid in sources}
     from app.services.live_scores import LiveLeagueClient
@@ -105,10 +105,11 @@ def scoring_lines(league, sources, season):
             logger.warning("Extended ESPN scoring lines unavailable")
             data = {}
         for pid in batch:
-            lines[pid] = player_lines(pid)
+            covered = data.get(pid, {})
+            lines[pid] = player_lines(pid, covered)
             # The roster view can include weeks missing from the extended card.
             # Where present, the raw period also preserves ambiguous or missing totals.
-            lines[pid].update(data.get(pid, {}))
+            lines[pid].update(covered)
     return lines
 
 

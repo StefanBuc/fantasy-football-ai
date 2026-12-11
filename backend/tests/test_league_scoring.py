@@ -78,7 +78,12 @@ def test_cached_player_cards_use_the_connected_leagues_own_settings(monkeypatch)
         return {"players": [{"player": {"id": 1, "stats": [stat_line({"41": 6, "42": 80}, pts)]}}]}
 
     monkeypatch.setattr(LiveLeagueClient, "get_player_card", fetch)
-    sources = {1: SimpleNamespace(position="WR", stats={})}
+    # The complete card already scored this period. Never parse its duplicate
+    # roster breakdown on a warm request.
+    class Duplicate(dict):
+        def get(self, *args):
+            raise AssertionError("Duplicate stat line was parsed")
+    sources = {1: SimpleNamespace(position="WR", stats={10: Duplicate()})}
     for league_id, points in ((123, 12), (456, 15), (123, 12)):
         league = SimpleNamespace(league_id=league_id, espn_request=SimpleNamespace(cookies={}))
         weeks = scoring_lines(league, sources, 2026)[1]
