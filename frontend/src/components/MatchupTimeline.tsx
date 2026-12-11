@@ -37,6 +37,8 @@ export function MatchupTimeline({ home, away, points, finished, pregame, retryAt
   const x = (i: number) => span ? 6 + 588 * (times[i] - times[0]) / span : 300
   const y = (pct: number) => 106 - pct
   const gap = (i: number) => i === 0 || points[i].scoring_basis !== points[i - 1].scoring_basis || times[i] - times[i - 1] > 15 * 60_000
+  const gaps = points.flatMap((point, i) =>
+    i > 0 && gap(i) && point.scoring_basis === points[i - 1].scoring_basis ? [i] : [])
   const nearest = (clientX: number, chart: SVGSVGElement) => {
     const bounds = chart.getBoundingClientRect()
     const at = 600 * (clientX - bounds.left) / bounds.width
@@ -86,6 +88,9 @@ export function MatchupTimeline({ home, away, points, finished, pregame, retryAt
         {events.map(event => <line key={event.i} x1={x(event.i)} x2={x(event.i)} y1="5" y2="106" stroke="currentColor" strokeDasharray="1 5" className="text-amber-500"><title>{event.label}</title></line>)}
         <line x1={x(index)} x2={x(index)} y1="4" y2="108" stroke="currentColor" strokeDasharray="3 3" className="text-slate-400" />
         {series.map(s => <g key={s.pct} className={s.color}>
+          {gaps.map(i => <line key={points[i].checked_at} x1={x(i - 1)} x2={x(i)}
+            y1={y(points[i - 1][s.pct])} y2={y(points[i][s.pct])}
+            stroke="currentColor" strokeWidth="2" strokeDasharray="5 5" vectorEffect="non-scaling-stroke" opacity=".65" />)}
           <path d={points.map((p, i) => `${gap(i) ? 'M' : 'L'}${x(i)} ${y(p[s.pct])}`).join(' ')}
             fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
           {points.map((p, i) => (i === index || gap(i)) && <circle key={p.checked_at} cx={x(i)} cy={y(p[s.pct])} r={i === index ? 3 : 2} fill="currentColor" />)}
@@ -94,6 +99,7 @@ export function MatchupTimeline({ home, away, points, finished, pregame, retryAt
     </div>
     <div className="ml-10 flex justify-between gap-3 text-xs text-slate-500"><span>{timeLabel(points[0].checked_at)}</span>
       {points.length > 1 && <span>{timeLabel(points[points.length - 1].checked_at)}</span>}</div>
+    {gaps.length > 0 && <p className="ml-10 mt-2 text-xs text-slate-500">Dashed lines connect updates recorded more than 15 minutes apart.</p>}
     {events.length > 0 && <details className="mt-3 text-xs"><summary className="cursor-pointer font-bold">Key moments ({events.length})</summary>
       <ul className="mt-2 space-y-1">{events.map(({ i, label }) => <li key={i}><button type="button"
         className="rounded px-2 py-1 text-left hover:bg-slate-100" onClick={() => { setHover(null); setSelection(i) }}>

@@ -108,6 +108,29 @@ test('rendered layout has Ceiling above the prediction and Floor below; final sc
   for (const label of ['4.2', 'Projected final', '13.2', 'AI pregame', '18.0']) assert.ok(midgame.includes(label))
 })
 
+test('timeline bridges long recording gaps only when both snapshots use the same scoring rules', async () => {
+  const source = await readFile(new URL('../src/components/MatchupTimeline.tsx', import.meta.url), 'utf8')
+  const require = createRequire(import.meta.url)
+  const compiled = ts.transpileModule(source, { compilerOptions: {
+    jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext,
+  }}).outputText.replaceAll('react/jsx-runtime', pathToFileURL(require.resolve('react/jsx-runtime')).href)
+    .replace("from 'react'", `from '${pathToFileURL(require.resolve('react')).href}'`)
+  const { MatchupTimeline } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
+  const first = { checked_at: '2026-12-11T03:19:44Z', home_pct: 81.7, away_pct: 18.3, home_score: 16,
+    away_score: 9, scoring_basis: 'espn_league_v1' }
+  const render = (time, basis = first.scoring_basis) => renderToStaticMarkup(createElement(MatchupTimeline, {
+    home: 'Home', away: 'Away', missingLiveForecasts: [], started: true, finished: false,
+    points: [first, { ...first, checked_at: time, scoring_basis: basis, home_pct: 82, away_pct: 18 }],
+  }))
+  const gap = render('2026-12-11T03:41:11Z')
+  assert.equal(gap.match(/stroke-dasharray="5 5"/g)?.length, 2)
+  assert.ok(gap.includes('Dashed lines connect updates'))
+  for (const other of [render('2026-12-11T03:24:44Z'), render('2026-12-11T03:41:11Z', 'app')]) {
+    assert.ok(!other.includes('stroke-dasharray="5 5"'))
+    assert.ok(!other.includes('Dashed lines connect updates'))
+  }
+})
+
 test('projected finishes use the saved forecast, official clock and actual points', () => {
   const half = { ...live, remaining_fraction: .5 }
   assert.equal(scoreDisplay(player, half).projectedFinal, 13.2)
