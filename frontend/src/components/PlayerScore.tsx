@@ -1,5 +1,5 @@
 import type { ProjectionDisplay, LivePlayerScore, LiveScoreResponse } from '../types/api'
-import { scoreDisplay } from '../lib/scoreDisplay'
+import { missingProjectionReason, scoreDisplay } from '../lib/scoreDisplay'
 
 type Props = { player: ProjectionDisplay & { predicted_points: number | null; is_on_bye?: boolean; position?: string };
   live?: LivePlayerScore; showLiveProjection?: boolean }
@@ -21,6 +21,9 @@ export function PlayerScore({ player, live, showLiveProjection }: Props) {
       </>}
       <p className="mt-1 text-xs font-bold text-slate-500 dark:text-slate-300">AI pregame {format(score.prediction)}</p>
       {score.prediction === null && <p className="text-[10px] text-slate-500">Not saved before kickoff</p>}
+    </> : score.prediction === null ? <>
+      <p className="text-xs font-bold text-slate-500">No projection</p>
+      <p className="mt-1 text-[10px] text-slate-500">{missingProjectionReason(player, false)}</p>
     </> : <>
       <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400" title={score.rangeNote ?? undefined}>Ceiling {format(score.ceiling)}</p>
       <p className="text-xl font-black text-slate-950 dark:text-white">{format(score.prediction)}</p>

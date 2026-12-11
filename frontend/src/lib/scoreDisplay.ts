@@ -1,6 +1,15 @@
 import type { ProjectionDisplay, LivePlayerScore, RosterProjection } from '../types/api'
 
-type PlayerScore = ProjectionDisplay & { predicted_points: number | null; is_on_bye?: boolean; position?: string }
+type PlayerScore = ProjectionDisplay & { predicted_points: number | null; is_on_bye?: boolean; position?: string;
+  reason?: string | null; projection_reason?: string | null; availability?: string; opponent_team?: string | null }
+
+export function missingProjectionReason(player: PlayerScore, started: boolean) {
+  if (started) return 'No league forecast was saved before kickoff.'
+  if (player.reason || player.projection_reason) return player.reason || player.projection_reason
+  if (player.availability === 'unavailable') return 'Player is listed as unavailable.'
+  if (player.opponent_team === null) return 'No scheduled opponent is available for this week.'
+  return 'No weekly forecast was returned for this player.'
+}
 
 export function scoreDisplay(player: PlayerScore, live?: LivePlayerScore, now = Date.now()) {
   const kickoff = live?.kickoff_at ?? player.kickoff_at
@@ -84,6 +93,8 @@ export function teamScoreDisplay(players: RosterProjection[], live: Map<number, 
   }
   const missingForecasts = starters.filter((_, i) => !scores[i].bye && scores[i].prediction === null)
   return { started, counts, missingForecasts: missingForecasts.map(player => player.player_name),
+    missingDetails: starters.flatMap((player, i) => !scores[i].bye && scores[i].prediction === null
+      ? [`${player.player_name} · ${missingProjectionReason(player, scores[i].started)}`] : []),
     projectedFinal, remainingVariance,
     actual, currentPoints,
     prediction: scores.length > 0 && scores.every((score) => score.prediction !== null || score.bye)

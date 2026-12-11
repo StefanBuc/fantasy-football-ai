@@ -502,7 +502,7 @@ export function MatchupView({
                         score.counts.unknown && `${score.counts.unknown} status unknown`].filter(Boolean).join(' · ')}
                     </p>
                     {!inPlay && pregame == null && score.missingForecasts.length > 0 && (
-                      <p className="mt-1 text-xs text-amber-200">Missing starter projection: {score.missingForecasts.join(', ')}</p>
+                      <ul className="mt-1 text-xs text-amber-200">{score.missingDetails.map(detail => <li key={detail}>{detail}</li>)}</ul>
                     )}
                   </div>
                 </div>
