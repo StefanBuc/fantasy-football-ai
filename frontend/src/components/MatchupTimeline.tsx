@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { MatchupObservation, MatchupResponse, ScoringPlay } from '../types/api'
 
 const timeLabel = (iso: string) => new Date(iso).toLocaleString(undefined, {
@@ -64,6 +64,7 @@ export function MatchupTimeline({ home, away, points: history, liveUpdate, finis
 }) {
   const [selection, setSelection] = useState<number | null>(null)
   const [hover, setHover] = useState<number | null>(null)
+  const paintId = useId()
   const panel = 'mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6'
   const lastSaved = history?.at(-1)
   const showUpdate = liveUpdate && !lastSaved?.final && (!lastSaved || Date.parse(liveUpdate.checked_at) > Date.parse(lastSaved.checked_at))
@@ -97,13 +98,25 @@ export function MatchupTimeline({ home, away, points: history, liveUpdate, finis
   const gap = (i: number) => i === 0 || points[i].scoring_basis !== points[i - 1].scoring_basis || times[i] - times[i - 1] > 15 * 60_000
   const gaps = points.flatMap((point, i) =>
     i > 0 && gap(i) && point.scoring_basis === points[i - 1].scoring_basis ? [i] : [])
+  // A final tie has zero wins for both teams. Place it on the neutral line.
+  const chartY = (i: number) => y(points[i].final && points[i].home_pct === 0 && points[i].away_pct === 0 ? 50 : points[i].home_pct)
+  const stretches: { first: number; last: number; path: string }[] = []
+  points.forEach((_, i) => {
+    const coordinate = `${x(i)} ${chartY(i)}`
+    if (gap(i)) stretches.push({ first: i, last: i, path: `M${coordinate}` })
+    else {
+      const stretch = stretches[stretches.length - 1]
+      stretch.path += ` L${coordinate}`
+      stretch.last = i
+    }
+  })
   const nearest = (clientX: number, chart: SVGSVGElement) => {
     const bounds = chart.getBoundingClientRect()
     const at = 600 * (clientX - bounds.left) / bounds.width
     return times.reduce((best, _, i) => Math.abs(x(i) - at) < Math.abs(x(best) - at) ? i : best, 0)
   }
-  const series = [{ name: away, pct: 'away_pct', score: 'away_score', finish: 'away_projected_final', color: 'text-emerald-600 dark:text-emerald-300' },
-    { name: home, pct: 'home_pct', score: 'home_score', finish: 'home_projected_final', color: 'text-sky-600 dark:text-sky-300' }] as const
+  const series = [{ name: home, pct: 'home_pct', score: 'home_score', finish: 'home_projected_final', color: 'text-sky-700 dark:text-sky-300' },
+    { name: away, pct: 'away_pct', score: 'away_score', finish: 'away_projected_final', color: 'text-emerald-700 dark:text-emerald-300' }] as const
   const tied = selected.final && selected.home_pct === 0 && selected.away_pct === 0
   const events = points.flatMap((p, i) => {
     const previous = points[i - 1]
@@ -121,17 +134,17 @@ export function MatchupTimeline({ home, away, points: history, liveUpdate, finis
       <h2 className="font-black text-slate-950">Win-chance timeline</h2>
       <p className="text-xs text-slate-500">{selected === liveUpdate ? 'Live update' : 'Saved snapshot'} · {timeLabel(selected.checked_at)}{selected.final && (tied ? ' · Final tie' : ' · Final')}{selected.scoring_basis === 'app' && ' · Original forecast rules'}</p>
     </div>
-    <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2">
-      {series.map(s => <div key={s.pct}>
-        <dt className={`text-xs font-bold ${s.color}`}>{s.name}</dt>
-        <dd className="text-sm tabular-nums"><strong>{selected[s.pct].toFixed(1)}%</strong>
-          <span className="ml-2 text-xs text-slate-500">{selected[s.score].toFixed(1)} {selected.final ? 'final' : 'scored'}
+    <dl className="mt-4 grid grid-cols-2 border-y border-slate-200 py-3 dark:border-slate-700">
+      {series.map(s => <div key={s.pct} className={s.pct === 'away_pct' ? 'pl-3 text-right' : 'pr-3'}>
+        <dt className={`break-words text-sm font-bold ${s.color}`}>{s.pct === 'home_pct' ? '▴' : '▾'} {s.name}</dt>
+        <dd className="tabular-nums"><strong className="text-2xl font-black tracking-tight">{selected[s.pct].toFixed(1)}%</strong>
+          <span className="block text-xs text-slate-500">{selected[s.score].toFixed(1)} {selected.final ? 'final' : 'scored'}
             {!selected.final && selected[s.finish] != null && ` · ${selected[s.finish]!.toFixed(1)} projected`}</span></dd>
       </div>)}
     </dl>
     <div className="mt-3 grid grid-cols-[2.2rem_1fr] gap-1">
-      <div className="flex flex-col justify-between py-1 text-right text-[10px] text-slate-500"><span>100%</span><span>50%</span><span>0%</span></div>
-      <svg viewBox="0 0 600 112" preserveAspectRatio="none" className="h-28 w-full cursor-crosshair touch-pan-y" role="slider"
+      <div className="flex flex-col justify-between py-1.5 text-right text-[10px] font-bold"><span className="text-sky-700 dark:text-sky-300">100%</span><span className="text-slate-500">50%</span><span className="text-emerald-700 dark:text-emerald-300">100%</span></div>
+      <svg viewBox="0 0 600 112" preserveAspectRatio="none" className="h-36 w-full cursor-crosshair touch-pan-y sm:h-44" role="slider"
         tabIndex={0} aria-valuemin={1} aria-valuemax={points.length} aria-valuenow={index + 1}
         aria-valuetext={`${timeLabel(selected.checked_at)}, ${home} ${selected.home_pct}%`}
         onKeyDown={e => {
@@ -142,17 +155,23 @@ export function MatchupTimeline({ home, away, points: history, liveUpdate, finis
         onPointerLeave={() => setHover(null)}
         onPointerDown={e => { const i = nearest(e.clientX, e.currentTarget); setSelection(i === points.length - 1 ? null : i) }}
         aria-label={`Recorded win chances for ${away} and ${home}. ${points.length} observations.`}>
-        {[0, 50, 100].map(pct => <line key={pct} x1="6" x2="594" y1={y(pct)} y2={y(pct)} stroke="currentColor" className="text-slate-200 dark:text-slate-700" />)}
+        <defs><linearGradient id={paintId} gradientUnits="userSpaceOnUse" x1="0" y1="6" x2="0" y2="106">
+          <stop offset="50%" stopColor="#38bdf8" /><stop offset="50%" stopColor="#10b981" />
+        </linearGradient></defs>
+        {[0, 25, 50, 75, 100].map(pct => <line key={pct} x1="6" x2="594" y1={y(pct)} y2={y(pct)} stroke="currentColor"
+          vectorEffect="non-scaling-stroke" className={pct === 50 ? 'text-slate-400' : 'text-slate-200 dark:text-slate-700'} />)}
+        {stretches.map(s => <path key={s.first} d={`${s.path} L${x(s.last)} 56 L${x(s.first)} 56 Z`}
+          fill={`url(#${paintId})`} opacity=".22" />)}
         {events.map(event => <line key={event.i} x1={x(event.i)} x2={x(event.i)} y1="5" y2="106" stroke="currentColor" strokeDasharray="1 5" className="text-amber-500"><title>{event.label}</title></line>)}
         <line x1={x(index)} x2={x(index)} y1="4" y2="108" stroke="currentColor" strokeDasharray="3 3" className="text-slate-400" />
-        {series.map(s => <g key={s.pct} className={s.color}>
+        <g stroke={`url(#${paintId})`}>
           {gaps.map(i => <line key={points[i].checked_at} x1={x(i - 1)} x2={x(i)}
-            y1={y(points[i - 1][s.pct])} y2={y(points[i][s.pct])}
-            stroke="currentColor" strokeWidth="2" strokeDasharray="5 5" vectorEffect="non-scaling-stroke" opacity=".65" />)}
-          <path d={points.map((p, i) => `${gap(i) ? 'M' : 'L'}${x(i)} ${y(p[s.pct])}`).join(' ')}
-            fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-          {points.map((p, i) => (i === index || gap(i)) && <circle key={p.checked_at} cx={x(i)} cy={y(p[s.pct])} r={i === index ? 3 : 2} fill="currentColor" />)}
-        </g>)}
+            y1={chartY(i - 1)} y2={chartY(i)}
+            strokeWidth="2" strokeDasharray="5 5" vectorEffect="non-scaling-stroke" opacity=".65" />)}
+          <path d={stretches.map(s => s.path).join(' ')} fill="none" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+          {points.map((p, i) => (i === index || gap(i)) && <circle key={p.checked_at} cx={x(i)} cy={chartY(i)}
+            r={i === index ? 2.6 : 1.6} fill={chartY(i) === 56 ? '#94a3b8' : chartY(i) < 56 ? '#38bdf8' : '#10b981'} stroke="none" />)}
+        </g>
       </svg>
       {!!plays.length && <PlayMarkers plays={plays} start={start} end={end} />}
     </div>

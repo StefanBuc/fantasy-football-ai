@@ -131,7 +131,8 @@ test('timeline bridges long recording gaps only when both snapshots use the same
   assert.ok(current.includes('Live update') && current.includes('21.3'))
   const historical = render('2026-12-11T03:45:11Z', first.scoring_basis, update)
   assert.ok(historical.includes('Saved snapshot') && !historical.includes('21.3'))
-  assert.equal(gap.match(/stroke-dasharray="5 5"/g)?.length, 2)
+  assert.equal(gap.match(/stroke-dasharray="5 5"/g)?.length, 1)
+  assert.ok(gap.includes('linearGradient') && gap.includes('▴ Home') && gap.includes('▾ Away'))
   assert.ok(gap.includes('Dashed lines connect updates'))
   for (const other of [render('2026-12-11T03:24:44Z'), render('2026-12-11T03:41:11Z', 'app')]) {
     assert.ok(!other.includes('stroke-dasharray="5 5"'))
