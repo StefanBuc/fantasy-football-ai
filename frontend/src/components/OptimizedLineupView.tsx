@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getOptimizedLineup } from '../lib/api'
 import { lineupSwaps } from '../lib/lineupSwaps'
-import { RosterPosition, RosterTable, TeamAvatar } from './RosterLayout'
+import { PlayerGame, RosterPosition, RosterTable, TeamAvatar } from './RosterLayout'
 import type { ESPNLeague, OptimizedLineupResponse, OptimizerPlayer } from '../types/api'
 import type { ConnectionMode } from './LeagueDashboard'
 
@@ -34,9 +34,10 @@ export function RecommendedChanges({ data }: { data: OptimizedLineupResponse }) 
             {after ? <p className="text-sm"><strong>{action === 'add' ? 'Add and start' : action === 'move' ? 'Move' : 'Start'}</strong>{' '}
               <OptimizedPlayerName player={after} />{action === 'move' && ` from ${slotLabel(after.current_slot)}`}</p> :
               <p className="text-sm font-bold">Leave slot empty</p>}
+            {after && <PlayerGame player={after} />}
             <p className="mt-1 text-xs text-slate-500">{before
               ? movedTo ? `${before.player_name} moves to ${slotLabel(movedTo)}` : `Bench ${before.player_name}`
-              : 'Fill an empty slot'}{before?.is_on_bye ? ' · BYE' : before?.injury_status && before.availability !== 'healthy' ? ` · ${before.injury_status}` : ''}</p>
+              : 'Fill an empty slot'}{before?.is_on_bye ? ' · BYE' : before && availabilityLabel(before)}</p>
           </div>
           <div className="shrink-0 text-right tabular-nums">
             <p className={`font-black ${difference === null || difference === 0 ? 'text-slate-500' : difference > 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}`}>
@@ -49,22 +50,28 @@ export function RecommendedChanges({ data }: { data: OptimizedLineupResponse }) 
   </section>
 }
 
+function availabilityLabel(player: OptimizerPlayer) {
+  const label = player.roster_designation ?? player.injury_status
+  return player.availability !== 'healthy' && label ? ` · ${label}` : ''
+}
+
 function OptimizerRow({ slot, player, status }: { slot: string; player: OptimizerPlayer | null; status: string }) {
-  const matchup = player?.is_on_bye ? 'BYE' : player?.opponent_team ? `vs ${player.opponent_team}` : '—'
+  const actionStyle = status.startsWith('Add') || status.startsWith('Start') || status.startsWith('Move')
+    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+  const badge = <span className={`inline-flex rounded-md px-2 py-1 text-[10px] font-bold ${actionStyle}`}>{status}</span>
   return <div className="grid min-h-20 grid-cols-[50px_minmax(0,1fr)_62px] items-center gap-3 border-t border-slate-100 px-4 py-3 first:border-t-0 sm:grid-cols-[70px_minmax(0,1fr)_150px_90px_100px] sm:px-6">
-    <span className="text-xs font-black uppercase text-slate-500">{slotLabel(slot)}</span>
+    <div className="flex flex-col items-start gap-1">{player && <RosterPosition position={player.position} showOnMobile />}
+      {(!player || slot !== player.position) && <span className="text-[10px] font-bold uppercase text-slate-500">{slotLabel(slot)}</span>}</div>
     <div className="flex min-w-0 items-center gap-3">
-      {player && <RosterPosition position={player.position} />}
       <div className="min-w-0 text-sm sm:text-base">
         {player ? <><OptimizedPlayerName player={player} />
-          <p className="mt-1 text-xs text-slate-500"><span className="sm:hidden">{player.position} · </span>{player.team}
-            {player.availability !== 'healthy' && player.injury_status && ` · ${player.injury_status}`}
-            <span className="sm:hidden"> · {matchup}</span></p></> : <strong>Empty slot</strong>}
-        <p className="mt-1 text-xs font-bold text-slate-500 sm:hidden">{status}</p>
+          {availabilityLabel(player) && <span className="ml-1 text-xs font-bold text-amber-700 dark:text-amber-300">{player.roster_designation ?? player.injury_status}</span>}
+          <div className="sm:hidden"><PlayerGame player={player} showVenue /></div></> : <strong>Empty slot</strong>}
+        <div className="mt-1 sm:hidden">{badge}</div>
       </div>
     </div>
-    <span className="hidden text-sm font-semibold text-slate-600 sm:block">{matchup}</span>
-    <span className="hidden text-xs font-bold text-slate-500 sm:block">{status}</span>
+    <div className="hidden sm:block">{player && <PlayerGame player={player} showVenue />}</div>
+    <div className="hidden sm:block">{badge}</div>
     <div className="text-right tabular-nums">
       {player?.ceiling_points != null && <p className="text-[10px] font-bold text-slate-500">Ceiling {points(player.ceiling_points)}</p>}
       <p className="text-xl font-black">{points(player?.predicted_points ?? null)}</p>

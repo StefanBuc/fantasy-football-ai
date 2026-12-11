@@ -25,6 +25,7 @@ class PlayerProjectionRequest:
     teammate_out_target_share: float = 0.0
     teammate_out_carries: float = 0.0
     teammate_out_offense_pct: float = 0.0
+    use_team_kicking_history: bool = False
     
 @dataclass(frozen=True)
 class PlayerProjection:

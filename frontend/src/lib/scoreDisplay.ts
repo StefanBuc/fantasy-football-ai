@@ -18,6 +18,8 @@ export function scoreDisplay(player: PlayerScore, live?: LivePlayerScore, now = 
   let pointsLeft: number | null = null
   if (bye || remaining === 0) pointsLeft = 0
   else if (remaining === 1 && !started) pointsLeft = prediction
+  else if (state === 'live' && prediction === null && player.roster_designation === 'Practice squad'
+    && (actual === null || actual === 0)) pointsLeft = 0
   else if (state === 'live' && prediction !== null && remaining !== null) {
     // D/ST can lose provisional points-allowed bonuses already on the board.
     const defense = player.position === 'DST' || player.position === 'D/ST'
@@ -80,7 +82,8 @@ export function teamScoreDisplay(players: RosterProjection[], live: Map<number, 
     }
     remainingVariance += score.remaining * variance
   }
-  return { started, counts,
+  const missingForecasts = starters.filter((_, i) => !scores[i].bye && scores[i].prediction === null)
+  return { started, counts, missingForecasts: missingForecasts.map(player => player.player_name),
     projectedFinal, remainingVariance,
     actual, currentPoints,
     prediction: scores.length > 0 && scores.every((score) => score.prediction !== null || score.bye)

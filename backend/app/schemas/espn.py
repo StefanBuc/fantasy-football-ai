@@ -87,6 +87,7 @@ class GameContext(BaseModel):
 
 
 class ProjectionDisplay(BaseModel):
+    roster_designation: Literal["Practice squad", "Starting kicker", "Backup kicker"] | None = None
     game_context: GameContext | None = None
     floor_points: float | None = None
     ceiling_points: float | None = None
@@ -146,6 +147,8 @@ class ESPNLeaguePlayersResponse(BaseModel):
 
 class ESPNRosterProjectionResponse(ProjectionDisplay):
     league_variance: float | None = Field(default=None, exclude=True)
+    league_sample_size: int = Field(default=0, exclude=True)
+    league_scale: float = Field(default=1.0, exclude=True)
     espn_id: int
     player_id: str | None
     player_name: str
@@ -245,6 +248,8 @@ class MatchupObservation(BaseModel):
     checked_at: datetime
     home_score: float
     away_score: float
+    home_projected_final: float | None = None
+    away_projected_final: float | None = None
     home_pct: float = Field(ge=0, le=100)
     away_pct: float = Field(ge=0, le=100)
     final: bool

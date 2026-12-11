@@ -9,6 +9,7 @@ export function MatchupTimeline({ home, away, points, finished }: {
   home: string; away: string; points?: MatchupObservation[] | null; finished: boolean
 }) {
   const [selection, setSelection] = useState<number | null>(null)
+  const [hover, setHover] = useState<number | null>(null)
   const panel = 'mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6'
   if (!points?.length) return <section className={panel}>
     <h2 className="font-black text-slate-950">Win-chance timeline</h2>
@@ -16,15 +17,20 @@ export function MatchupTimeline({ home, away, points, finished }: {
       ? 'No live snapshots were recorded for this matchup.' : 'The first point appears after the worker records live odds for this matchup.'}</p>
   </section>
 
-  const index = Math.min(selection ?? points.length - 1, points.length - 1)
+  const index = Math.min(hover ?? selection ?? points.length - 1, points.length - 1)
   const selected = points[index]
   const times = points.map(p => Date.parse(p.checked_at))
   const span = times[times.length - 1] - times[0]
   const x = (i: number) => span ? 6 + 588 * (times[i] - times[0]) / span : 300
   const y = (pct: number) => 106 - pct
   const gap = (i: number) => i === 0 || points[i].scoring_basis !== points[i - 1].scoring_basis || times[i] - times[i - 1] > 15 * 60_000
-  const series = [{ name: away, pct: 'away_pct', score: 'away_score', color: 'text-emerald-600 dark:text-emerald-300' },
-    { name: home, pct: 'home_pct', score: 'home_score', color: 'text-sky-600 dark:text-sky-300' }] as const
+  const nearest = (clientX: number, chart: SVGSVGElement) => {
+    const bounds = chart.getBoundingClientRect()
+    const at = 600 * (clientX - bounds.left) / bounds.width
+    return times.reduce((best, _, i) => Math.abs(x(i) - at) < Math.abs(x(best) - at) ? i : best, 0)
+  }
+  const series = [{ name: away, pct: 'away_pct', score: 'away_score', finish: 'away_projected_final', color: 'text-emerald-600 dark:text-emerald-300' },
+    { name: home, pct: 'home_pct', score: 'home_score', finish: 'home_projected_final', color: 'text-sky-600 dark:text-sky-300' }] as const
   const tied = selected.final && selected.home_pct === 0 && selected.away_pct === 0
   return <section className={panel}>
     <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -34,12 +40,17 @@ export function MatchupTimeline({ home, away, points, finished }: {
     <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2">
       {series.map(s => <div key={s.pct}>
         <dt className={`text-xs font-bold ${s.color}`}>{s.name}</dt>
-        <dd className="text-sm tabular-nums"><strong>{selected[s.pct].toFixed(1)}%</strong> · {selected[s.score].toFixed(1)} pts</dd>
+        <dd className="text-sm tabular-nums"><strong>{selected[s.pct].toFixed(1)}%</strong>
+          <span className="ml-2 text-xs text-slate-500">{selected[s.score].toFixed(1)} {selected.final ? 'final' : 'scored'}
+            {!selected.final && selected[s.finish] != null && ` · ${selected[s.finish]!.toFixed(1)} projected`}</span></dd>
       </div>)}
     </dl>
     <div className="mt-3 grid grid-cols-[2.2rem_1fr] gap-1">
       <div className="flex flex-col justify-between py-1 text-right text-[10px] text-slate-500"><span>100%</span><span>50%</span><span>0%</span></div>
-      <svg viewBox="0 0 600 112" preserveAspectRatio="none" className="h-28 w-full" role="img"
+      <svg viewBox="0 0 600 112" preserveAspectRatio="none" className="h-28 w-full cursor-crosshair touch-pan-y" role="img"
+        onPointerMove={e => { if (e.pointerType !== 'touch') setHover(nearest(e.clientX, e.currentTarget)) }}
+        onPointerLeave={() => setHover(null)}
+        onPointerDown={e => { const i = nearest(e.clientX, e.currentTarget); setSelection(i === points.length - 1 ? null : i) }}
         aria-label={`Recorded win chances for ${away} and ${home}. ${points.length} observations.`}>
         {[0, 50, 100].map(pct => <line key={pct} x1="6" x2="594" y1={y(pct)} y2={y(pct)} stroke="currentColor" className="text-slate-200 dark:text-slate-700" />)}
         <line x1={x(index)} x2={x(index)} y1="4" y2="108" stroke="currentColor" strokeDasharray="3 3" className="text-slate-400" />

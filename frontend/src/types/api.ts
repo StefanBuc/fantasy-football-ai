@@ -35,6 +35,7 @@ export type GameContext = {
 }
 
 export type ProjectionDisplay = {
+  roster_designation?: 'Practice squad' | 'Starting kicker' | 'Backup kicker' | null
   game_context?: GameContext | null
   floor_points?: number | null
   ceiling_points?: number | null
@@ -95,6 +96,8 @@ export type MatchupObservation = {
   checked_at: string
   home_score: number
   away_score: number
+  home_projected_final?: number | null
+  away_projected_final?: number | null
   home_pct: number
   away_pct: number
   final: boolean

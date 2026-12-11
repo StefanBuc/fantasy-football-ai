@@ -127,7 +127,7 @@ class SpecialTeamsProjectionService:
         self,
         request: PlayerProjectionRequest,
     ) -> int:
-        stored = self.history_by_entity.get(request.player_id)
+        stored = self._entity_history(request)
         if stored is None:
             return 0
 
@@ -137,11 +137,19 @@ class SpecialTeamsProjectionService:
             (request.season, request.upcoming_week),
         )
 
+    def _entity_history(self, request):
+        personal = self.history_by_entity.get(request.player_id)
+        if self.position == "K" and request.depth_team == 1:
+            prior = bisect_left(personal[0], (request.season, request.upcoming_week)) if personal else 0
+            if request.use_team_kicking_history or not prior:
+                return self.history_by_entity.get(f"TEAM:{request.team}")
+        return personal
+
     def _get_history(
         self,
         request: PlayerProjectionRequest,
     ) -> list[dict[str, float]]:
-        stored = self.history_by_entity.get(request.player_id)
+        stored = self._entity_history(request)
         if stored is None:
             return []
 

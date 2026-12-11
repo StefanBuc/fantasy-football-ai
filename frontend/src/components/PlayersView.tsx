@@ -13,6 +13,7 @@ import type {
 } from '../types/api'
 import type { ConnectionMode } from './LeagueDashboard'
 import { PlayerScore, LiveScoreNote } from './PlayerScore'
+import { KickoffTime } from './RosterLayout'
 import { useLiveScores } from '../lib/useLiveScores'
 import { sortPlayers } from '../lib/playerSorting'
 import type { PlayerSortOption } from '../lib/playerSorting'
@@ -43,7 +44,7 @@ function healthLabel(player: LeaguePlayer): string | null {
     return null
   }
 
-  const status = player.injury_status?.trim()
+  const status = player.roster_designation ?? player.injury_status?.trim()
   const emptyStatus = !status || ['[]', '{}', 'NULL', 'NONE', 'NAN'].includes(
     status.replaceAll(/\s/g, '').toUpperCase(),
   )
@@ -94,6 +95,7 @@ function PlayerPoolRow({ player, live }: { player: LeaguePlayer; live?: LivePlay
               </span>
             )}
           </div>
+          <KickoffTime player={player} live={live} />
         </div>
       </div>
 

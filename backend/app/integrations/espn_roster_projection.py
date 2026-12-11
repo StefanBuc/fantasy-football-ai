@@ -15,6 +15,7 @@ from app.services.projection_types import (
 from app.services.projection_slate import (
     build_projection_requests,
 )
+from app.services.kicker_depth import kicker_starters, weekly_kicker_requests
 from app.config.model_config import (
     TEAMMATE_INJURY_FEATURE_COLS,
 )
@@ -69,6 +70,8 @@ class ESPNRosterProjection:
     unavailable_teammates: int = 0
     is_on_bye: bool = False
     reason: str | None = None
+    kicker_role: Literal["starter", "backup"] | None = None
+    kicking_reference_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -193,6 +196,7 @@ def build_espn_request_batches(
     opponents: dict[str, str],
     season: int,
     week: int,
+    replacement_kickers: dict[int, PlayerProjectionRequest] | None = None,
 ) -> tuple[
     dict[str, list[PlayerProjectionRequest]],
     dict[int, str],
@@ -213,6 +217,9 @@ def build_espn_request_batches(
 
     for player_match in player_matches:
         position = player_match.position.upper()
+        if replacement_kickers and player_match.espn_id in replacement_kickers:
+            requests_by_position["K"].append(replacement_kickers[player_match.espn_id])
+            continue
 
         if position not in requests_by_position:
             skipped[player_match.espn_id] = (
@@ -278,6 +285,16 @@ def project_espn_roster(
     use_espn_qb_starter_signal: bool = False,
 ) -> list[ESPNRosterProjection]:
     player_matches = []
+    kickers = kicker_starters(depth_chart_df)
+    ranked_kickers = set()
+    if kickers:
+        ranks = depth_chart_df[(depth_chart_df.position == "K") & (depth_chart_df.depth_team > 1)]
+        ranked_kickers = set(zip(ranks.team, ranks.player_id))
+    kicker_roles = {}
+    kicking_references = {}
+    starter_requests = {}
+    chart_requests = {r.team: r for r in weekly_kicker_requests(roster_df, depth_chart_df, kickers.keys() & opponents.keys(),
+                                                               opponents, season, week) if r.depth_team == 1}
 
     for player in roster_players:
         model_position = (
@@ -315,7 +332,29 @@ def project_espn_roster(
                 position="K",
             )
 
-            if matched_kicker.status != "matched":
+            starter = kickers.get(player.team)
+            if starter is not None:
+                chart_id = pd.to_numeric(getattr(starter, "espn_id", None), errors="coerce")
+                is_starter = (matched_kicker.player_id == starter.player_id
+                              or chart_id == player.espn_id)
+                if is_starter:
+                    matched_kicker = replace(matched_kicker, status="matched", player_id=starter.player_id, reason=None)
+                    kicker_roles[player.espn_id] = "starter"
+                    if player.team in chart_requests:
+                        starter_requests[player.espn_id] = replace(chart_requests[player.team], player_name=player.player_name)
+                        other_ids = {pid for team, pid in ranked_kickers if team == player.team}
+                        if not other_ids:
+                            active = roster_df[(roster_df.team == player.team) & (roster_df.position == "K")]
+                            other_ids = set(active.player_id) - {starter.player_id}
+                        refs = id_map.loc[id_map.player_id.isin(other_ids) & (id_map.position == "K"), "espn_id"].dropna().unique()
+                        if len(refs) == 1:
+                            kicking_references[player.espn_id] = int(refs[0])
+                else:
+                    if (player.team, matched_kicker.player_id) in ranked_kickers:
+                        kicker_roles[player.espn_id] = "backup"
+                    matched_kicker = replace(matched_kicker, status="missing",
+                        reason=f"The Week {week} depth chart lists another starting kicker for {player.team}.")
+            elif matched_kicker.status != "matched":
                 matched_kicker = ESPNPlayerMatch(
                     espn_id=player.espn_id,
                     espn_name=player.player_name,
@@ -499,6 +538,7 @@ def project_espn_roster(
             opponents=opponents,
             season=season,
             week=week,
+            replacement_kickers=starter_requests,
         )
     )
 
@@ -603,6 +643,9 @@ def project_espn_roster(
         )
         if is_inactive_qb:
             predicted_points = 0.0
+        kicker_role = kicker_roles.get(roster_player.espn_id)
+        if kicker_role == "backup":
+            predicted_points = 0.0
 
         resolved_team = (
             request.team
@@ -654,7 +697,7 @@ def project_espn_roster(
                 status=(
                     "projected"
                     if (
-                        player_projection is not None
+                        (player_projection is not None or kicker_role == "backup")
                         and not is_inactive_qb
                     )
                     else "skipped"
@@ -681,6 +724,8 @@ def project_espn_roster(
                 ),
                 is_on_bye=is_on_bye,
                 reason=reason,
+                kicker_role=kicker_role,
+                kicking_reference_id=kicking_references.get(roster_player.espn_id),
             )
         )
 

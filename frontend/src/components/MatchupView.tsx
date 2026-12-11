@@ -1,5 +1,5 @@
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
-import { RosterPosition, TeamAvatar } from './RosterLayout'
+import { PlayerGame, RosterPosition, TeamAvatar } from './RosterLayout'
 import { ProjectionFreshness } from './ProjectionFreshness'
 import { MatchupTimeline } from './MatchupTimeline'
 import { viewCache, viewKey } from '../lib/viewCache'
@@ -7,7 +7,6 @@ import { PlayerScore, LiveScoreNote } from './PlayerScore'
 import { useLiveScores } from '../lib/useLiveScores'
 import { currentRosterPoints, isMatchupStarter, liveWinChance, scoreDisplay, teamScoreDisplay } from '../lib/scoreDisplay'
 import { matchupOptions } from '../lib/matchupOptions'
-import { gameMatchup } from '../lib/gameMatchup'
 
 import {
   getLocalMatchup,
@@ -88,7 +87,6 @@ function ComparisonRow({ label, away, home, emphasis = false }: {
 }
 
 function MatchupPlayer({ player, live }: { player: RosterProjection; live?: LivePlayerScore }) {
-  const matchup = gameMatchup(player, live)
   const showInjury = player.availability !== 'healthy'
   const fallbackLabel = player.projection_method === 'recent_average'
     ? `${player.history_games ?? 0}-game avg`
@@ -112,6 +110,9 @@ function MatchupPlayer({ player, live }: { player: RosterProjection; live?: Live
       <div className="min-w-0">
         <p className="break-words text-sm font-extrabold leading-snug text-slate-950">
           {player.player_name}
+          {!showInjury && player.roster_designation === 'Starting kicker' && (
+            <span className="ml-2 inline-flex rounded bg-emerald-100 px-1.5 py-0.5 align-middle text-[9px] font-black uppercase text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">Starting kicker</span>
+          )}
           {player.is_on_bye && (
             <span className="ml-2 inline-flex rounded bg-sky-100 px-1.5 py-0.5 align-middle text-[9px] font-black uppercase tracking-wide text-sky-800 dark:bg-sky-950 dark:text-sky-200">
               BYE
@@ -128,7 +129,7 @@ function MatchupPlayer({ player, live }: { player: RosterProjection; live?: Live
                     : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200'
               }`}
             >
-              {player.injury_status ?? 'Injury'}
+              {player.roster_designation ?? player.injury_status ?? 'Injury'}
             </span>
           )}
           {fallbackLabel && (
@@ -152,14 +153,7 @@ function MatchupPlayer({ player, live }: { player: RosterProjection; live?: Live
             </span>
           )}
         </p>
-        <p className="mt-0.5 text-xs text-slate-500">
-          {matchup.label}
-          {matchup.icon && (
-            <span className="ml-1.5" role="img" aria-label={matchup.description} title={matchup.description}>
-              {matchup.icon}
-            </span>
-          )}
-        </p>
+        <PlayerGame player={player} live={live} />
       </div>
       <PlayerScore player={player} live={live} showLiveProjection />
     </div>
@@ -507,6 +501,9 @@ export function MatchupView({
                         score.counts.postponed && `${score.counts.postponed} postponed`,
                         score.counts.unknown && `${score.counts.unknown} status unknown`].filter(Boolean).join(' · ')}
                     </p>
+                    {!inPlay && pregame == null && score.missingForecasts.length > 0 && (
+                      <p className="mt-1 text-xs text-amber-200">Missing starter projection: {score.missingForecasts.join(', ')}</p>
+                    )}
                   </div>
                 </div>
               ))}

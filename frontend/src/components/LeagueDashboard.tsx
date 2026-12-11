@@ -16,7 +16,7 @@ import { PlayersView } from './PlayersView'
 import { ThemeToggle } from './ThemeToggle'
 import { viewCache, viewKey } from '../lib/viewCache'
 import { ProjectionFreshness } from './ProjectionFreshness'
-import { RosterPosition, RosterTable, TeamAvatar } from './RosterLayout'
+import { KickoffTime, RosterPosition, RosterTable, TeamAvatar } from './RosterLayout'
 import { AccuracyView } from './AccuracyView'
 import { PlayerScore, LiveScoreNote } from './PlayerScore'
 import { useLiveScores } from '../lib/useLiveScores'
@@ -62,8 +62,10 @@ function playerStatusLabel(player: RosterProjection): string {
   }
 
   if (player.availability !== 'healthy') {
-    return player.injury_status ?? 'Injury update'
+    return player.roster_designation ?? player.injury_status ?? 'Injury update'
   }
+
+  if (player.roster_designation === 'Starting kicker') return player.roster_designation
 
   if (player.projection_method === 'recent_average') {
     return `${player.history_games ?? 0}-game avg`
@@ -177,6 +179,7 @@ function PlayerRow({ player, live }: { player: RosterProjection; live?: LivePlay
           : player.opponent_team
             ? `vs ${player.opponent_team}`
             : '—'}
+        <KickoffTime player={player} live={live} />
       </p>
 
       <div className="hidden sm:block">

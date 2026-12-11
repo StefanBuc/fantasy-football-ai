@@ -17,6 +17,7 @@ async function componentUrl(name, rosterLayout) {
     .replaceAll("from 'react'", `from '${pathToFileURL(require.resolve('react')).href}'`)
     .replaceAll('../lib/api', new URL('../src/lib/api.ts', import.meta.url).href)
     .replaceAll('../lib/lineupSwaps', new URL('../src/lib/lineupSwaps.ts', import.meta.url).href)
+    .replaceAll('../lib/gameMatchup', new URL('../src/lib/gameMatchup.ts', import.meta.url).href)
     .replaceAll('./RosterLayout', rosterLayout ?? '')
   return `data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`
 }
@@ -49,7 +50,8 @@ const player = (espn_id, current_slot, predicted_points) => ({
 
 test('paired recommendations explain a FLEX move and count its gain once', () => {
   const rb = player(1, 'RB', 20), flex = player(2, 'FLEX', 18)
-  const add = { ...player(3, null, 19.5), is_free_agent: true }
+  const add = { ...player(3, null, 19.5), is_free_agent: true, team: 'TEN', opponent_team: 'WAS',
+    kickoff_at: '2026-12-06T18:00:00Z', game_context: { away_team: 'TEN', home_team: 'WAS', indoor: false, wind_mph: 19 } }
   const data = {
     lineup: [{ slot: 'RB', action: 'add', player: add }, { slot: 'RB/WR/TE', action: 'move', player: rb }],
     changes: [{ action: 'bench', player: flex }, { action: 'move', player: rb, slot: 'RB/WR/TE' }, { action: 'add', player: add }],
@@ -59,6 +61,7 @@ test('paired recommendations explain a FLEX move and count its gain once', () =>
   assert.equal(swaps.reduce((sum, s) => sum + s.difference, 0), 1.5)
   const html = renderToStaticMarkup(createElement(RecommendedChanges, { data }))
   for (const label of ['-0.5 pts', '+2.0 pts', 'Player 1 moves to FLEX', 'Bench Player 2', '(Free agent)']) assert.ok(html.includes(label), label)
+  for (const label of ['TEN @ WAS', 'Wind 19 mph', '2026-12-06T18:00:00Z']) assert.ok(html.includes(label), label)
 })
 
 test('repeated slots preserve retained starters, empty slots score zero and missing scores stay unknown', () => {

@@ -51,7 +51,7 @@ from app.services.weekly_projection_service import (
 from app.services.projection_registry import projection_services
 from app.services.prediction_history import record_predictions
 from app.services.espn_benchmark import espn_benchmark
-from app.services.league_scoring import scoring_fields, scoring_lines
+from app.services.league_scoring import roster_scoring_fields
 from app.services.roster_tracking import roster_category
 from app.services.accuracy_jobs import register_league_tracking
 from app.services.score_presentation import prediction_display
@@ -354,6 +354,8 @@ def project_league_players(
                 "history_games": projection.history_games,
                 "projection_reason": projection_reason,
                 "is_on_bye": is_on_bye,
+                "roster_designation": kicker_designation(projection, player.availability),
+                "availability": "unavailable" if projection.kicker_role == "backup" else player.availability,
             }
         )
 
@@ -377,10 +379,7 @@ def project_league_players(
         for player in players
     )
 
-    lines = scoring_lines(league, player_sources_by_id, season)
-    league_values = {p.espn_id: scoring_fields(lines[p.espn_id], week,
-        getattr(league, "current_week", week), p.base_predicted_points, p.is_on_bye or p.availability == "unavailable")
-        for p in players}
+    league_values = roster_scoring_fields(league, player_sources_by_id, season, week, projections_by_id, players)
     saved = record_predictions(
         service, season=season, week=week, scope=f"espn:{league_id}",
         generated_at=pool.generated_at,
@@ -852,6 +851,14 @@ def build_matchup_response(
     )
 
 
+def kicker_designation(projection, availability):
+    if projection.kicker_role == "backup":
+        return "Backup kicker"
+    if projection.kicker_role == "starter" and availability == "healthy":
+        return "Starting kicker"
+    return None
+
+
 def cached_league_projection(league, league_id, season, week, service):
     key = (league_id, season, week,
            f"{roster_fingerprint(league, week)}:{getattr(service, 'generation', '')}")
@@ -899,6 +906,8 @@ def build_team_projection_response(
             getattr(current_player, "injuryStatus", None)
         )
         availability = classify_availability(injury_status)
+        if item.kicker_role == "backup":
+            availability = "unavailable"
         predicted_points = item.predicted_points
         adjustment_reason = None
 
@@ -910,7 +919,7 @@ def build_team_projection_response(
             and predicted_points is not None
         ):
             predicted_points = 0.0
-            adjustment_reason = (
+            adjustment_reason = item.reason if item.kicker_role == "backup" else (
                 f"ESPN lists this player as {injury_status}."
             )
 
@@ -936,14 +945,13 @@ def build_team_projection_response(
                 injury_status=injury_status,
                 availability=availability,
                 adjustment_reason=adjustment_reason,
+                roster_designation=kicker_designation(item, availability),
                 reason=item.reason,
             )
         )
 
-    lines = scoring_lines(league, current_players, season)
-    league_values = {p.espn_id: scoring_fields(lines.get(p.espn_id, {}), week,
-        getattr(league, "current_week", week), p.base_predicted_points, p.is_on_bye or p.availability == "unavailable")
-        for p in players}
+    league_values = roster_scoring_fields(league, current_players, season, week,
+                                         {p.espn_id: p for p in projections}, players)
     record_predictions(
         service, season=season, week=week, scope=f"espn:{league_id}",
         generated_at=cached_projection.generated_at,
@@ -1033,12 +1041,12 @@ def trade_week_profiles(league, league_id, season, week, service):
     profiles = {}
     for team in league.teams:
         raw = {int(player.playerId): player for player in team.roster}
-        lines = scoring_lines(league, raw, season)
         players = []
-        for item in projection.team_projections.get(int(team.team_id), ()):
+        team_projections = projection.team_projections.get(int(team.team_id), ())
+        for item in team_projections:
             source = raw.get(item.espn_id)
             injury = normalize_injury_status(getattr(source, "injuryStatus", None))
-            availability = classify_availability(injury)
+            availability = "unavailable" if item.kicker_role == "backup" else classify_availability(injury)
             player = OptimizerPlayer(
                 espn_id=item.espn_id, player_id=item.player_id, player_name=item.player_name,
                 position=item.position, team=item.team, opponent_team=item.opponent_team,
@@ -1047,11 +1055,12 @@ def trade_week_profiles(league, league_id, season, week, service):
                 status=item.status, projection_method=item.projection_method,
                 predicted_points=0.0 if item.is_on_bye or availability == "unavailable" else item.predicted_points,
                 is_on_bye=item.is_on_bye, availability=availability, injury_status=injury,
+                roster_designation=kicker_designation(item, availability),
             )
-            players.append({**player.model_dump(), **scoring_fields(lines.get(item.espn_id, {}), week,
-                getattr(league, "current_week", week), item.predicted_points, item.is_on_bye or availability == "unavailable")})
+            players.append(player)
+        values = roster_scoring_fields(league, raw, season, week, {p.espn_id: p for p in team_projections}, players)
         profiles[int(team.team_id)] = [OptimizerPlayer(**item) for item in prediction_display(
-            service, season, week, f"espn:{league_id}", players)]
+            service, season, week, f"espn:{league_id}", [{**p.model_dump(), **values[p.espn_id]} for p in players])]
     return profiles
 
 

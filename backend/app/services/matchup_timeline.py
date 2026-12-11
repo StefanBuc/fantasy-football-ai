@@ -7,7 +7,7 @@ import sqlite3
 from statistics import NormalDist
 
 from app.services.lineup_optimizer import BENCH_SLOTS
-from app.services.prediction_history import prediction_history, ensure_matchup_scoring_column
+from app.services.prediction_history import prediction_history, ensure_matchup_column, ensure_matchup_scoring_column
 from app.services.league_scoring import LEAGUE_SCORING
 
 
@@ -54,6 +54,9 @@ def team_outlook(starters, scores, variances, official_points, checked_at):
             prediction = player.pregame_predicted_points
         if prediction is None and state == "pregame":
             prediction = player.predicted_points
+        if (prediction is None and state == "live" and actual in (None, 0)
+                and getattr(player, "roster_designation", None) == "Practice squad"):
+            prediction = 0
         player_variance = variances.get(player.espn_id)
         if prediction is None or player_variance is None:
             return None
@@ -90,7 +93,7 @@ def observed_point(home, away):
             0.5 if margin == 0 else float(margin > 0))
         home_pct = max(0.1, min(99.9, round(100 * prob, 1)))
         away_pct = round(100 - home_pct, 1)
-    return (home_score, away_score, home_pct, away_pct, final)
+    return (home_score, away_score, home_pct, away_pct, final, home_finish, away_finish)
 
 
 def prepare(db):
@@ -100,6 +103,8 @@ def prepare(db):
         home_pct REAL, away_pct REAL, final INTEGER,
         PRIMARY KEY(league, season, week, home, away, bucket))""")
     ensure_matchup_scoring_column(db, "matchup_timeline")
+    for column in ("home_projected_final", "away_projected_final"):
+        ensure_matchup_column(db, "matchup_timeline", column, "REAL")
 
 
 def save_points(league_id, season, week, checked_at, points):
@@ -111,12 +116,15 @@ def save_points(league_id, season, week, checked_at, points):
         for home, away, point, playing in points:
             key = (league_id, season, week, home, away)
             if not playing:
-                previous = db.execute("""SELECT home_score,away_score,home_pct,away_pct,final
+                previous = db.execute("""SELECT home_score,away_score,home_pct,away_pct,final,
+                    home_projected_final,away_projected_final
                     FROM matchup_timeline WHERE league=? AND season=? AND week=? AND home=? AND away=?
                     ORDER BY bucket DESC LIMIT 1""", key).fetchone()
                 if previous and tuple(previous) == point:
                     continue
-            saved += db.execute("INSERT OR IGNORE INTO matchup_timeline VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            saved += db.execute("""INSERT OR IGNORE INTO matchup_timeline
+                (league,season,week,home,away,bucket,observed,home_score,away_score,home_pct,away_pct,
+                 final,home_projected_final,away_projected_final,scoring_basis) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                                 (*key, bucket, checked_at.isoformat(), *point, LEAGUE_SCORING)).rowcount
     return saved
 
@@ -125,7 +133,8 @@ def history(league_id, season, week, home, away):
     try:
         with prediction_history.connect() as db:
             prepare(db)
-            rows = db.execute("""SELECT observed AS checked_at,home_score,away_score,home_pct,away_pct,final,scoring_basis
+            rows = db.execute("""SELECT observed AS checked_at,home_score,away_score,home_pct,away_pct,final,scoring_basis,
+                home_projected_final,away_projected_final
                 FROM matchup_timeline WHERE league=? AND season=? AND week=? AND home=? AND away=?
                 ORDER BY bucket""", (league_id, season, week, home, away))
             return [dict(row) for row in rows]

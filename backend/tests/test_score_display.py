@@ -138,6 +138,29 @@ def test_roster_can_display_scheduled_venue_before_live_response():
                                         "neutral_site": True, "indoor": True, "wind_mph": None, "temperature_f": None}
 
 
+def test_practice_squad_only_counts_zero_for_a_confirmed_week_and_team():
+    from app.schemas.espn import ESPNRosterProjectionResponse
+    from app.services.matchup_probability import estimate_win_chance
+
+    roster = pd.DataFrame([{"season": 2026, "week": 10, "team": "BUF", "player_id": "k1", "status": "DEV"}])
+    service = SimpleNamespace(data=SimpleNamespace(weekly_rosters=roster))
+    kicker = player(espn_id=1, position="K", player_id="k1", lineup_slot="K", status="skipped",
+                    history_games=None, injury_context_used=False, unavailable_teammates=0,
+                    predicted_points=None, base_predicted_points=None, projection_method=None, league_points=None,
+                    league_base_points=None, league_scale=1, availability="healthy", injury_status=None,
+                    is_on_bye=False, reason="Missing from active roster", adjustment_reason=None)
+    def display(week=10, **updates):
+        return prediction_display(service, 2026, week, "espn:123", [{**kicker, **updates}])[0]
+
+    p = ESPNRosterProjectionResponse(**display())
+    assert (p.predicted_points, p.roster_designation, p.availability) == (0, "Practice squad", "unavailable")
+    assert not p.prediction_saved
+    team = SimpleNamespace(players=[p], season=2026, week=10)
+    assert estimate_win_chance(team, team, pd.DataFrame())["home_win_pct"] == 50
+    for unknown in [display(week=11), display(team="MIA"), display(player_id="unknown"), display(league_benchmark=6)]:
+        assert unknown["predicted_points"] is None and not unknown.get("roster_designation")
+
+
 @pytest.mark.parametrize(("clock", "fraction"), [
     ({"period": 1, "clock": 900}, 1),
     ({"period": 2, "displayClock": "03:20"}, 2000 / 3600),

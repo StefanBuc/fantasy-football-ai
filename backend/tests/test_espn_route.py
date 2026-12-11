@@ -314,6 +314,7 @@ def test_public_team_projection_endpoint(monkeypatch):
     assert body["projected_count"] == 1
     assert body["skipped_count"] == 0
     assert body["players"][0] == {
+        "roster_designation": None,
         "game_context": None,
         "floor_points": None,
         "ceiling_points": None,

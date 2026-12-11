@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import type { ESPNTeamSummary } from '../types/api'
+import type { ESPNTeamSummary, RosterProjection, LivePlayerScore } from '../types/api'
+import { gameMatchup } from '../lib/gameMatchup'
 import { getTeamLogoUrl } from '../lib/api'
 import type { ConnectionMode } from './LeagueDashboard'
 
@@ -15,6 +16,35 @@ const positionStyles: Record<string, string> = {
 export function RosterPosition({ position, showOnMobile = false }: { position: string; showOnMobile?: boolean }) {
   const label = position === 'DST' ? 'D/ST' : position
   return <span className={`${showOnMobile ? 'inline-flex' : 'hidden sm:inline-flex'} w-11 shrink-0 justify-center rounded-lg px-2 py-1 text-xs font-black ${positionStyles[label] ?? 'bg-slate-100 text-slate-700'}`}>{label}</span>
+}
+
+const kickoffFormat = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+})
+
+export function KickoffTime({ player, live }: {
+  player: Pick<RosterProjection, 'is_on_bye' | 'kickoff_at'>
+  live?: LivePlayerScore
+}) {
+  const kickoff = live?.kickoff_at ?? player.kickoff_at
+  if (!kickoff || player.is_on_bye || live?.game_state === 'bye') return null
+  const scheduled = Date.parse(kickoff)
+  if (!Number.isFinite(scheduled)) return null
+  return <time className="block text-[11px] font-normal leading-4 text-slate-500" dateTime={kickoff}>{kickoffFormat.format(scheduled)}</time>
+}
+
+export function PlayerGame({ player, live, showVenue = false }: {
+  player: Pick<RosterProjection, 'team' | 'opponent_team' | 'game_context' | 'is_on_bye' | 'kickoff_at'>
+  live?: LivePlayerScore
+  showVenue?: boolean
+}) {
+  const matchup = gameMatchup(player, live)
+  return <div className="text-xs leading-5 text-slate-500">
+    <span className="font-semibold">{matchup.label}</span>
+    {matchup.icon && <span className="ml-1.5" role="img" aria-label={matchup.description} title={matchup.description}>{matchup.icon}</span>}
+    <KickoffTime player={player} live={live} />
+    {showVenue && !player.is_on_bye && player.game_context?.venue && <span className="block text-[11px]">{player.game_context.venue}</span>}
+  </div>
 }
 
 export function TeamAvatar({

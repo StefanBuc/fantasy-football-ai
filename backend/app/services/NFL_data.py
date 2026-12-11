@@ -457,6 +457,16 @@ class NFLData:
         return defense
 
     def get_week_depth_chart(
+        self, season: int, week: int,
+    ):
+        from app.services.kicker_depth import kicker_chart
+        offense = self._week_offensive_depth(season, week)
+        if self.depth_charts.empty:
+            return offense
+        kickers = kicker_chart(self.depth_charts, self.schedule, season, week)
+        return pd.concat([offense, kickers], ignore_index=True) if not kickers.empty else offense
+
+    def _week_offensive_depth(
         self,
         season: int,
         week: int,

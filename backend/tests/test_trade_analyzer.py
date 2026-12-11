@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from main import app
+from app.integrations.espn_roster_projection import ESPNRosterProjection
 from app.routes import espn
 from app.schemas.espn import OptimizerPlayer
 from app.schemas.trade import LocalTradeRequest
@@ -230,7 +231,7 @@ def test_trade_week_adapter_reuses_model_cache_without_writing_hypothetical_hist
     raw = SimpleNamespace(playerId=1, position='QB', eligibleSlots=['QB'], lineupSlot='QB', injuryStatus='ACTIVE',
                           stats={13: {"projected_points": 14, "projected_breakdown": {"passingYards": 250}}})
     league = SimpleNamespace(teams=[SimpleNamespace(team_id=1, roster=[raw])])
-    item = SimpleNamespace(espn_id=1, player_id='nfl-1', player_name='Player 1', position='QB', team='BUF',
+    item = ESPNRosterProjection(espn_id=1, player_id='nfl-1', player_name='Player 1', position='QB', team='BUF',
         opponent_team='MIA', lineup_slot='QB', predicted_points=20, status='projected', projection_method='model', is_on_bye=False)
     cached = SimpleNamespace(team_projections={1: [item]})
     monkeypatch.setattr(espn, 'roster_fingerprint', lambda *_: 'fingerprint')

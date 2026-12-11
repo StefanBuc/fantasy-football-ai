@@ -25,9 +25,13 @@ METHOD_NOTE = (
 
 def _variance(player, history: pd.DataFrame, season: int, week: int) -> float:
     league_variance = getattr(player, "league_variance", None)
-    if league_variance is not None:
-        return league_variance
     fallback = FALLBACK_STD.get(player.position.replace("D/ST", "DST"), 9.0) ** 2
+    if league_variance is not None:
+        # Stabilize a short league history just as we do for standard scoring.
+        # Convert the position prior to the league's scoring units first.
+        n = getattr(player, "league_sample_size", 0)
+        scale = getattr(player, "league_scale", 1.0)
+        return (n * league_variance + 4 * fallback * scale ** 2) / (n + 4)
     required = {"player_id", "season", "week", "fantasy_points_ppr"}
     if not player.player_id or not required.issubset(history.columns):
         return fallback

@@ -22,6 +22,7 @@ from app.services.projection_types import PlayerProjectionRequest
 from app.services.performance import logger, timed_stage
 from app.services.public_preview import prepare_public_preview
 from app.services.nfl_schedule import load_schedules
+from app.services.kicker_depth import weekly_kicker_requests
 from app.services.matchup_timeline import capture_timeline
 
 
@@ -93,9 +94,7 @@ def capture_weekly(service, season, week, teams, schedule):
                             team=team, opponent_team=opponents[team], season=season, upcoming_week=week)
                             for team in sorted(teams)]
             elif position == "K":
-                requests = [PlayerProjectionRequest(player_id=str(row.player_id), player_name=str(row.player_name),
-                            team=row.team, opponent_team=opponents[row.team], season=season, upcoming_week=week)
-                            for row in roster[roster.position == "K"].itertuples(index=False)]
+                requests = weekly_kicker_requests(roster, depth, teams, opponents, season, week)
             else:
                 requests = build_projection_requests(roster, opponents, position, depth_chart_df=depth)
             if not requests:

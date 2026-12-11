@@ -44,16 +44,20 @@ def utc_now():
     return datetime.now(timezone.utc)
 
 
-def ensure_matchup_scoring_column(db, table):
-    """Tag observations from before league scoring was introduced."""
+def ensure_matchup_column(db, table, column, definition):
     def has_column():
-        return any(row[1] == "scoring_basis" for row in db.execute(f"PRAGMA table_info({table})"))
+        return any(row[1] == column for row in db.execute(f"PRAGMA table_info({table})"))
     if not has_column():
         try:
-            db.execute(f"ALTER TABLE {table} ADD COLUMN scoring_basis TEXT NOT NULL DEFAULT 'app'")
+            db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
         except sqlite3.OperationalError:
             if not has_column():
                 raise
+
+
+def ensure_matchup_scoring_column(db, table):
+    """Tag observations from before league scoring was introduced."""
+    ensure_matchup_column(db, table, "scoring_basis", "TEXT NOT NULL DEFAULT 'app'")
 
 
 def normalize_team(team):

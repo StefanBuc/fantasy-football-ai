@@ -72,6 +72,20 @@ test('current totals count earned points, including negative scores, and wait fo
   assert.equal(currentRosterPoints([playing, missing]), null)
 })
 
+test('practice squad starters contribute zero pregame and genuine gaps name the missing player', () => {
+  const kicker = { player_name: 'Practice squad kicker', espn_id: 1, lineup_slot: 'K', predicted_points: 0,
+    availability: 'unavailable', roster_designation: 'Practice squad' }
+  const starter = { player_name: 'Starter', espn_id: 2, lineup_slot: 'QB', predicted_points: 18 }
+  const team = teamScoreDisplay([kicker, starter], new Map())
+  assert.equal(team.prediction, 18)
+  assert.deepEqual(team.missingForecasts, [])
+  assert.deepEqual(teamScoreDisplay([kicker, { ...starter, predicted_points: null }], new Map()).missingForecasts, ['Starter'])
+  const playing = { game_state: 'live', remaining_fraction: 0.5, live_points: null }
+  assert.equal(scoreDisplay(kicker, playing).pointsLeft, 0)
+  assert.equal(scoreDisplay(kicker, playing).actual, null)
+  assert.equal(scoreDisplay(kicker, { ...playing, live_points: 3 }).pointsLeft, null)
+})
+
 test('rendered layout has Ceiling above the prediction and Floor below; final score above pregame', async () => {
   const source = await readFile(new URL('../src/components/PlayerScore.tsx', import.meta.url), 'utf8')
   const require = createRequire(import.meta.url)

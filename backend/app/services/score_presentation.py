@@ -10,12 +10,27 @@ from app.services.league_scoring import RANGE_NOTE
 from app.services.game_conditions import scheduled_conditions
 
 
+def _practice_squad(service, season, week, players):
+    candidates = {p["player_id"] for p in players if p.get("player_id")
+                  and p.get("predicted_points") is None and not p.get("is_on_bye")}
+    if not candidates:
+        return set()
+    roster = getattr(getattr(service, "data", None), "weekly_rosters", None)
+    if roster is None or not {"season", "week", "player_id", "team", "status"}.issubset(roster.columns):
+        return set()
+    rows = roster[(roster.season == season) & (roster.week == week) & roster.player_id.isin(candidates)]
+    # Conflicting entries can occur around a roster move. Only use an unambiguous designation.
+    confirmed = rows[~rows.player_id.duplicated(keep=False) & (rows.status == "DEV")]
+    return {(row.player_id, normalize_team(row.team)) for row in confirmed.itertuples()}
+
+
 def prediction_display(service, season, week, scope, players, schedule=None):
     if not players:
         return []
     schedule = schedule if schedule is not None else getattr(getattr(service, "data", None), "schedule", None)
     games = game_times(schedule, season, week)
     contexts = {team: scheduled_conditions(game[2]) for team, game in games.items()}
+    practice_squad = _practice_squad(service, season, week, players)
     try:
         saved = prediction_history.week_records(season, week, scope)
     except (OSError, sqlite3.Error):
@@ -30,6 +45,11 @@ def prediction_display(service, season, week, scope, players, schedule=None):
         if league_scored and frozen and frozen.get("league_points") is None:
             frozen = None
         team = normalize_team(item.get("team"))
+        if (league_scored and item.get("predicted_points") is None and not item.get("is_on_bye")
+                and item.get("roster_designation") != "Starting kicker"
+                and (item.get("player_id"), team) in practice_squad and item.get("league_benchmark") in (None, 0)):
+            item.update(roster_designation="Practice squad", availability="unavailable", league_points=0.0,
+                        adjustment_reason="Projected for zero points while listed on the NFL practice squad.")
         game = games.get(team)
         if game and not item.get("is_on_bye"):
             item["game_context"] = contexts[team]

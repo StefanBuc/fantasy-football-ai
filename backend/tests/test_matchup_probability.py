@@ -76,6 +76,14 @@ def test_current_and_future_games_cannot_change_pregame_estimate():
     )
 
 
+def test_short_flat_league_history_keeps_uncertainty_in_league_units():
+    def variability(n):
+        starter = player("a", 30, espn_id=1, league_sample_size=n, league_scale=2, league_variance=0)
+        return estimate_win_chance(team(starter), team(player("b", 20)), pd.DataFrame())["starter_variances"][1]
+    assert variability(4) == (2 * 9) ** 2 / 2
+    assert 0 < variability(16) < variability(4)
+
+
 def test_matchup_snapshot_freezes_before_first_kickoff(monkeypatch):
     kickoff = datetime(2026, 12, 4, 1, tzinfo=timezone.utc)
     def starter(name, points, **kwargs):

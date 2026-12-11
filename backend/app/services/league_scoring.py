@@ -3,6 +3,7 @@
 from hashlib import sha256
 from math import isfinite
 from statistics import mean, variance
+from types import SimpleNamespace
 
 import requests
 from espn_api.football.constant import PLAYER_STATS_MAP
@@ -132,4 +133,28 @@ def scoring_fields(lines, week, current_week, points, inactive=False):
             "league_base_points": adjusted,
             "league_benchmark": expected[1], "standard_benchmark": expected[0],
             "league_scale": scale,
+            "league_sample_size": len(previous),
             "league_variance": variance(p[1] for p in previous) if len(previous) >= 4 else None}
+
+
+def roster_scoring_fields(league, sources, season, week, projections, players):
+    # A newly elevated kicker can have no ESPN stats. The prior kicker's completed
+    # games give paired app/league scores under exactly the same league rules.
+    sources = dict(sources)
+    for p in projections.values():
+        if p.kicking_reference_id is not None:
+            sources.setdefault(p.kicking_reference_id, SimpleNamespace(position="K", stats={}))
+    lines = scoring_lines(league, sources, season)
+    current = getattr(league, "current_week", week)
+    values = {}
+    for player in players:
+        projection = projections[player.espn_id]
+        inactive = player.is_on_bye or player.availability == "unavailable" or projection.kicker_role == "backup"
+        fields = scoring_fields(lines.get(player.espn_id, {}), week, current, projection.predicted_points, inactive)
+        if fields["league_points"] is None and projection.kicking_reference_id is not None:
+            prior = {w: pair for w, pair in lines.get(projection.kicking_reference_id, {}).items() if w < min(current, week)}
+            translated = scoring_fields(prior, week, current, projection.predicted_points)
+            for key in ("league_points", "league_base_points", "league_scale", "league_variance", "league_sample_size"):
+                fields[key] = translated[key]
+        values[player.espn_id] = fields
+    return values
