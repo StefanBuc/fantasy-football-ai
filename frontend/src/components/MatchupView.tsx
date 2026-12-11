@@ -541,7 +541,13 @@ export function MatchupView({
           </section>
           <MatchupTimeline key={`${matchup.league_id}-${matchup.season}-${matchup.week}-${matchup.home.team_id}-${matchup.away.team_id}`}
             home={matchup.home.team_name} away={matchup.away.team_name} points={selectedGame?.timeline ?? matchup.timeline}
-            finished={finished} />
+            finished={finished} started={inPlay} pregame={snapshot} retryAt={selectedGame?.timeline_retry_at}
+            checkedAt={currentScoreboard?.data?.checked_at ?? live.data?.checked_at}
+            missingLiveForecasts={odds ? [] : lineups.flatMap(team => team.players.filter(player => {
+              if (!isMatchupStarter(player.lineup_slot)) return false
+              const score = scoreDisplay(player, live.scores.get(player.espn_id))
+              return score.state === 'live' && score.prediction === null && score.pointsLeft === null
+            }).map(player => player.player_name))} />
         </>
       )}
       {scoreboardGames.length > 0 && (

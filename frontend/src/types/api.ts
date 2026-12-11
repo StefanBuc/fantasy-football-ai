@@ -104,6 +104,7 @@ export type MatchupObservation = {
 }
 
 export type ScoreboardMatchup = {
+  timeline_retry_at?: string | null
   timeline?: MatchupObservation[] | null
   home_team_id: number
   home_team_name: string
@@ -128,7 +129,7 @@ export type MatchupResponse = {
   away_win_pct: number | null
   win_probability_note: string
   starter_variances?: Record<number, number>
-  pregame_snapshot?: { scoring_basis?: string; home_points: number; away_points: number; home_win_pct: number; away_win_pct: number } | null
+  pregame_snapshot?: { first_kickoff?: string | null; scoring_basis?: string; home_points: number; away_points: number; home_win_pct: number; away_win_pct: number } | null
   league_id: number
   league_name: string
   season: number

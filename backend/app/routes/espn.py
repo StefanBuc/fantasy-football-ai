@@ -53,7 +53,7 @@ from app.services.prediction_history import record_predictions
 from app.services.espn_benchmark import espn_benchmark
 from app.services.league_scoring import roster_scoring_fields
 from app.services.roster_tracking import roster_category
-from app.services.accuracy_jobs import register_league_tracking
+from app.services.accuracy_jobs import accuracy_jobs, register_league_tracking
 from app.services.score_presentation import prediction_display
 from app.services.live_scores import live_response, LiveLeagueClient
 from app.services.matchup_probability import estimate_win_chance, matchup_snapshot
@@ -736,11 +736,18 @@ def build_scoreboard_response(league, week: int, *, league_id=None, season=None,
             opponents[away_id] = home_id if home_id in teams and away_id != home_id else None
         if home_id not in teams or away_id not in teams or home_id == away_id:
             continue
+        timeline = None
+        retry_at = None
+        if timeline_team_id in (home_id, away_id):
+            timeline = matchup_history(league_id, season, week, home_id, away_id)
+            if timeline == []:
+                job = accuracy_jobs.job(season, f"espn:{league_id}", "timeline")
+                if job and job["week"] == week and job["state"] == "error":
+                    retry_at = job["next_run_at"]
         games.append(ESPNScoreboardMatchup(
             home_team_id=home_id, home_team_name=teams[home_id], home_score=score(home),
             away_team_id=away_id, away_team_name=teams[away_id], away_score=score(away),
-            timeline=matchup_history(league_id, season, week, home_id, away_id)
-            if timeline_team_id in (home_id, away_id) else None,
+            timeline=timeline, timeline_retry_at=retry_at,
         ))
     return ESPNScoreboardResponse(week=week, checked_at=datetime.now(timezone.utc),
                                   opponents_by_team=opponents, scoreboard=games)

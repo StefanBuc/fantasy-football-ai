@@ -123,13 +123,14 @@ def matchup_snapshot(league_id, home, away, chance):
                     WHERE excluded.observed < matchup_pregame.cutoff AND excluded.observed >= matchup_pregame.observed""",
                     (*key, cutoff.isoformat(), now.isoformat(), *totals,
                      *(chance["home_win_pct" if team is home else "away_win_pct"] for team in sides), LEAGUE_SCORING))
-            row = db.execute("""SELECT points1,points2,pct1,pct2,scoring_basis FROM matchup_pregame
+            row = db.execute("""SELECT points1,points2,pct1,pct2,scoring_basis,cutoff FROM matchup_pregame
                 WHERE league_id=? AND season=? AND week=? AND team1=? AND team2=?""", key).fetchone()
             if row is None:
                 return None
             away_index = 1 - home_index
             return {"home_points": row[home_index], "away_points": row[away_index],
-                    "home_win_pct": row[2 + home_index], "away_win_pct": row[2 + away_index], "scoring_basis": row[4]}
+                    "home_win_pct": row[2 + home_index], "away_win_pct": row[2 + away_index], "scoring_basis": row[4],
+                    "first_kickoff": row[5]}
     except (OSError, sqlite3.Error):
         logger.warning("Pregame matchup snapshot unavailable")
         return None

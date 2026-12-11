@@ -98,6 +98,7 @@ def test_matchup_snapshot_freezes_before_first_kickoff(monkeypatch):
     home.players[0].pregame_predicted_points = 22
     last = snapshot()
     assert last["home_points"] == 22
+    assert datetime.fromisoformat(last["first_kickoff"]) == kickoff
     monkeypatch.setattr(matchup_probability, "utc_now", lambda: kickoff)
     home.players[0].pregame_predicted_points = 80
     assert snapshot() == last

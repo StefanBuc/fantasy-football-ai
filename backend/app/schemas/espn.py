@@ -263,6 +263,7 @@ class ESPNScoreboardMatchup(BaseModel):
     away_team_name: str
     away_score: float | None
     timeline: list[MatchupObservation] | None = None
+    timeline_retry_at: datetime | None = None
 
 
 class ESPNScoreboardResponse(BaseModel):
@@ -273,6 +274,7 @@ class ESPNScoreboardResponse(BaseModel):
 
 
 class PregameMatchupSnapshot(BaseModel):
+    first_kickoff: datetime | None = None
     scoring_basis: str = "app"
     home_points: float
     away_points: float

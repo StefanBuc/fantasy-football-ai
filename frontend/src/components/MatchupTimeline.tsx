@@ -1,21 +1,34 @@
 import { useState } from 'react'
-import type { MatchupObservation } from '../types/api'
+import type { MatchupObservation, MatchupResponse } from '../types/api'
 
 const timeLabel = (iso: string) => new Date(iso).toLocaleString(undefined, {
   weekday: 'short', hour: 'numeric', minute: '2-digit',
 })
 
-export function MatchupTimeline({ home, away, points, finished }: {
+export function MatchupTimeline({ home, away, points, finished, pregame, retryAt, started, missingLiveForecasts, checkedAt }: {
   home: string; away: string; points?: MatchupObservation[] | null; finished: boolean
+  pregame?: MatchupResponse['pregame_snapshot']; retryAt?: string | null; started: boolean
+  missingLiveForecasts: string[]
+  checkedAt?: string
 }) {
   const [selection, setSelection] = useState<number | null>(null)
   const [hover, setHover] = useState<number | null>(null)
   const panel = 'mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6'
-  if (!points?.length) return <section className={panel}>
+  if (!points?.length) {
+    const kickoff = pregame?.first_kickoff
+    const upcoming = !started && kickoff && checkedAt && Date.parse(kickoff) > Date.parse(checkedAt)
+    return <section className={panel}>
     <h2 className="font-black text-slate-950">Win-chance timeline</h2>
-    <p className="mt-1 text-sm text-slate-500">{points == null ? 'History is unavailable.' : finished
-      ? 'No live snapshots were recorded for this matchup.' : 'The first point appears after the worker records live odds for this matchup.'}</p>
-  </section>
+    {pregame && <p className="mt-2 text-sm"><strong>Pregame</strong> · {away} {pregame.away_win_pct.toFixed(1)}% · {home} {pregame.home_win_pct.toFixed(1)}%</p>}
+    <p className="mt-1 text-sm text-slate-500">{points == null ? 'Live history is unavailable.' : finished
+      ? 'No live snapshots were recorded for this matchup.' : upcoming
+      ? `First starter kicks off ${timeLabel(kickoff)}. Live tracking starts after kickoff.` : missingLiveForecasts.length
+      ? `Missing pregame forecasts for ${missingLiveForecasts.join(', ')}. Live odds can resume once their games are final and scores are available.` : retryAt
+      ? `Live capture failed. Scheduled retry: ${timeLabel(retryAt)}.` : started
+      ? 'Waiting for the first complete live odds snapshot. This view refreshes automatically.'
+      : 'Live tracking begins when a starter in this matchup plays.'}</p>
+    </section>
+  }
 
   const index = Math.min(hover ?? selection ?? points.length - 1, points.length - 1)
   const selected = points[index]
