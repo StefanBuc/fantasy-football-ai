@@ -365,6 +365,14 @@ export function MatchupView({
   const inPlay = home.started || away.started
   const finished = home.final && away.final
   const odds = liveWinChance(home, away)
+  const scoreboardTime = game ? currentScoreboard?.data?.checked_at : undefined
+  const liveTime = live.data?.checked_at
+  const timelineUpdate = odds && liveTime && !live.error && home.currentPoints !== null && away.currentPoints !== null
+    ? { checked_at: scoreboardTime && Date.parse(scoreboardTime) > Date.parse(liveTime) ? scoreboardTime : liveTime,
+        home_score: home.currentPoints, away_score: away.currentPoints, home_pct: odds.home, away_pct: odds.away,
+        home_projected_final: home.projectedFinal, away_projected_final: away.projectedFinal,
+        final: finished, scoring_basis: 'espn_league_v1' }
+    : undefined
   const snapshot = matchup?.pregame_snapshot
   const homePregamePct = snapshot?.home_win_pct ?? matchup?.home_win_pct ?? null
   const awayPregamePct = snapshot?.away_win_pct ?? matchup?.away_win_pct ?? null
@@ -541,6 +549,7 @@ export function MatchupView({
           </section>
           <MatchupTimeline key={`${matchup.league_id}-${matchup.season}-${matchup.week}-${matchup.home.team_id}-${matchup.away.team_id}`}
             home={matchup.home.team_name} away={matchup.away.team_name} points={selectedGame?.timeline ?? matchup.timeline}
+            liveUpdate={timelineUpdate}
             finished={finished} started={inPlay} pregame={snapshot} retryAt={selectedGame?.timeline_retry_at}
             checkedAt={currentScoreboard?.data?.checked_at ?? live.data?.checked_at}
             missingLiveForecasts={odds ? [] : lineups.flatMap(team => team.players.filter(player => {

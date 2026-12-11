@@ -5,8 +5,9 @@ const timeLabel = (iso: string) => new Date(iso).toLocaleString(undefined, {
   weekday: 'short', hour: 'numeric', minute: '2-digit',
 })
 
-export function MatchupTimeline({ home, away, points, finished, pregame, retryAt, started, missingLiveForecasts, checkedAt }: {
+export function MatchupTimeline({ home, away, points: history, liveUpdate, finished, pregame, retryAt, started, missingLiveForecasts, checkedAt }: {
   home: string; away: string; points?: MatchupObservation[] | null; finished: boolean
+  liveUpdate?: MatchupObservation
   pregame?: MatchupResponse['pregame_snapshot']; retryAt?: string | null; started: boolean
   missingLiveForecasts: string[]
   checkedAt?: string
@@ -14,6 +15,9 @@ export function MatchupTimeline({ home, away, points, finished, pregame, retryAt
   const [selection, setSelection] = useState<number | null>(null)
   const [hover, setHover] = useState<number | null>(null)
   const panel = 'mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6'
+  const lastSaved = history?.at(-1)
+  const showUpdate = liveUpdate && !lastSaved?.final && (!lastSaved || Date.parse(liveUpdate.checked_at) > Date.parse(lastSaved.checked_at))
+  const points = showUpdate ? [...(history ?? []), liveUpdate] : history
   if (!points?.length) {
     const kickoff = pregame?.first_kickoff
     const upcoming = !started && kickoff && checkedAt && Date.parse(kickoff) > Date.parse(checkedAt)
@@ -61,7 +65,7 @@ export function MatchupTimeline({ home, away, points, finished, pregame, retryAt
   return <section className={panel}>
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <h2 className="font-black text-slate-950">Win-chance timeline</h2>
-      <p className="text-xs text-slate-500">{timeLabel(selected.checked_at)}{selected.final && (tied ? ' · Final tie' : ' · Final')}{selected.scoring_basis === 'app' && ' · Original forecast rules'}</p>
+      <p className="text-xs text-slate-500">{selected === liveUpdate ? 'Live update' : 'Saved snapshot'} · {timeLabel(selected.checked_at)}{selected.final && (tied ? ' · Final tie' : ' · Final')}{selected.scoring_basis === 'app' && ' · Original forecast rules'}</p>
     </div>
     <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2">
       {series.map(s => <div key={s.pct}>
@@ -100,6 +104,7 @@ export function MatchupTimeline({ home, away, points, finished, pregame, retryAt
     <div className="ml-10 flex justify-between gap-3 text-xs text-slate-500"><span>{timeLabel(points[0].checked_at)}</span>
       {points.length > 1 && <span>{timeLabel(points[points.length - 1].checked_at)}</span>}</div>
     {gaps.length > 0 && <p className="ml-10 mt-2 text-xs text-slate-500">Dashed lines connect updates recorded more than 15 minutes apart.</p>}
+    {started && !finished && !liveUpdate && <p className="ml-10 mt-2 text-xs text-slate-500">Showing saved odds while the latest scores and player forecasts are being checked.</p>}
     {events.length > 0 && <details className="mt-3 text-xs"><summary className="cursor-pointer font-bold">Key moments ({events.length})</summary>
       <ul className="mt-2 space-y-1">{events.map(({ i, label }) => <li key={i}><button type="button"
         className="rounded px-2 py-1 text-left hover:bg-slate-100" onClick={() => { setHover(null); setSelection(i) }}>

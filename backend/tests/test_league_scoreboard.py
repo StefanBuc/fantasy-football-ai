@@ -38,7 +38,7 @@ def test_multiweek_matchups_use_requested_week_and_missing_is_not_zero():
     league.espn_request.league_get.return_value = {"schedule": [{
         "matchupPeriodId": 5,
         "home": {"teamId": 1, "totalPoints": 200, "pointsByScoringPeriod": {"10": 99.5}},
-        "away": {"teamId": 2, "totalPoints": 220},
+        "away": {"teamId": 2, "totalPoints": 220, "totalPointsLive": 221},
     }, {"matchupPeriodId": 6, "home": {"teamId": 1}, "away": {"teamId": 2}}]}
     result = espn.build_scoreboard_response(league, 10)
     assert len(result.scoreboard) == 1

@@ -76,7 +76,7 @@ export function teamScoreDisplay(players: RosterProjection[], live: Map<number, 
     else counts.unknown++
   }
   const started = scores.some((score) => score.started)
-  const currentPoints = currentRosterPoints(scores, officialPoints)
+  const currentPoints = started && officialPoints != null ? officialPoints : currentRosterPoints(scores)
   const actual = started ? currentPoints : null
   const earned = started ? actual : 0
   const projectedFinal = scores.length > 0 && earned !== null && scores.every((score) => score.pointsLeft !== null)

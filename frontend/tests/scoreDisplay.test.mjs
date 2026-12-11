@@ -118,11 +118,16 @@ test('timeline bridges long recording gaps only when both snapshots use the same
   const { MatchupTimeline } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
   const first = { checked_at: '2026-12-11T03:19:44Z', home_pct: 81.7, away_pct: 18.3, home_score: 16,
     away_score: 9, scoring_basis: 'espn_league_v1' }
-  const render = (time, basis = first.scoring_basis) => renderToStaticMarkup(createElement(MatchupTimeline, {
+  const render = (time, basis = first.scoring_basis, liveUpdate) => renderToStaticMarkup(createElement(MatchupTimeline, {
     home: 'Home', away: 'Away', missingLiveForecasts: [], started: true, finished: false,
-    points: [first, { ...first, checked_at: time, scoring_basis: basis, home_pct: 82, away_pct: 18 }],
+    points: [first, { ...first, checked_at: time, scoring_basis: basis, home_pct: 82, away_pct: 18 }], liveUpdate,
   }))
   const gap = render('2026-12-11T03:41:11Z')
+  const update = { ...first, checked_at: '2026-12-11T03:44:01Z', home_score: 21.3 }
+  const current = render('2026-12-11T03:41:11Z', first.scoring_basis, update)
+  assert.ok(current.includes('Live update') && current.includes('21.3'))
+  const historical = render('2026-12-11T03:45:11Z', first.scoring_basis, update)
+  assert.ok(historical.includes('Saved snapshot') && !historical.includes('21.3'))
   assert.equal(gap.match(/stroke-dasharray="5 5"/g)?.length, 2)
   assert.ok(gap.includes('Dashed lines connect updates'))
   for (const other of [render('2026-12-11T03:24:44Z'), render('2026-12-11T03:41:11Z', 'app')]) {
@@ -166,6 +171,10 @@ test('official weekly team score covers a missing individual actual when remaini
   const scores = new Map([[501, { ...live, remaining_fraction: .5, live_points: null }]])
   assert.equal(teamScoreDisplay(roster, scores, { 501: 64 }, 27).projectedFinal, 36)
   assert.equal(teamScoreDisplay(roster, scores, { 501: 64 }, 0).projectedFinal, 9)
+  const lagging = new Map([[501, { ...live, remaining_fraction: .5, live_points: 16.3 }]])
+  const fresh = teamScoreDisplay(roster, lagging, { 501: 64 }, 21.3)
+  assert.equal(fresh.currentPoints, 21.3)
+  assert.equal(fresh.projectedFinal, 30.3)
   assert.equal(scoreDisplay(roster[0], scores.get(501)).projectedFinal, null)
   assert.equal(teamScoreDisplay([{ ...roster[0], position: 'D/ST' }], scores, {}, 27).projectedFinal, null)
 })

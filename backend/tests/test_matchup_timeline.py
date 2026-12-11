@@ -23,6 +23,9 @@ def test_midgame_uses_frozen_forecast_clock_and_official_score():
         return team_outlook([player], {1: score}, {1: 64}, official, NOW)
     assert outlook() is None
     assert outlook(7) == (7, 17, 32, {"live"})
+    score["live_points"] = 16.3
+    assert outlook(21.3) == (21.3, 31.3, 32, {"live"})
+    score["live_points"] = None
     player.position = "D/ST"
     assert outlook(7) is None
     score["live_points"] = -2

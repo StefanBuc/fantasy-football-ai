@@ -721,10 +721,12 @@ def build_scoreboard_response(league, week: int, *, league_id=None, season=None,
     def score(side):
         # ESPN's summary total can stay zero while the live total is populated.
         weekly = side.get("pointsByScoringPeriod", {}).get(str(week))
-        value = weekly if weekly is not None else side.get("totalPointsLive")
-        if value is None and len(periods.get(str(period), periods.get(period, [week]))) == 1:
-            value = side.get("totalPoints")
-        return optional_number(value)
+        if weekly is not None:
+            return optional_number(weekly)
+        if len(periods.get(str(period), periods.get(period, [week]))) != 1:
+            return None
+        live_total = side.get("totalPointsLive")
+        return optional_number(live_total if live_total is not None else side.get("totalPoints"))
 
     for entry in data.get("schedule", []):
         if int(entry.get("matchupPeriodId", 0)) != period:

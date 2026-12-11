@@ -66,10 +66,10 @@ def team_outlook(starters, scores, variances, official_points, checked_at):
             prediction -= actual
         remaining_points += prediction * remaining
         variance += player_variance * remaining
-    if missing_actual:
-        if official_points is None:
-            return None
+    if official_points is not None and states.intersection({"live", "final"}):
         earned = official_points
+    elif missing_actual:
+        return None
     return earned, earned + remaining_points, variance, states
 
 
