@@ -107,7 +107,7 @@ export type MatchupObservation = {
 export type ScoringPlay = {
   id: string; at: string; kind: 'field-goal' | 'touchdown'; description: string
   athlete_ids: number[]; conversion_ids: number[]; defense_score: boolean
-  matchup_credit?: string; conversion_only?: boolean
+  matchup_credit?: string; conversion_only?: boolean; conversion_points?: number | null
   team: string | null; period: number | null; clock: string | null
 }
 

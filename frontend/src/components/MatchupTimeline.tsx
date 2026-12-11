@@ -35,17 +35,17 @@ function PlayMarkers({ markers }: { markers: Marker[] }) {
   return <div ref={rail} className="pointer-events-none absolute inset-0" aria-label="Matchup scoring plays">
       {groups.map(group => {
         const play = group.plays[0]
-        const sameKind = group.plays.every(p => p.kind === play.kind && p.conversion_only === play.conversion_only)
-        const emblem = sameKind ? (play.conversion_only ? 'PAT' : play.kind === 'touchdown' ? 'TD' : 'FG') : '🏈'
+        const icon = play.conversion_only ? (play.conversion_points === 1 ? 'extra-point' : null) : play.kind
         const label = group.plays.map(playDetail).join(' / ')
         return <button key={play.id} type="button" aria-label={label}
           style={{ left: `${group.x * 100}%`, top: `${group.y * 100}%` }}
-          className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 rounded-full border border-amber-400 bg-amber-50 px-1.5 py-0.5 text-[10px] font-black text-amber-900 shadow-sm focus-visible:outline-2 dark:bg-amber-950 dark:text-amber-200"
+          className="pointer-events-auto absolute grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-slate-400 bg-white text-[10px] font-black shadow-sm focus-visible:outline-2 dark:bg-slate-800"
           onPointerEnter={e => { if (e.pointerType !== 'touch') setActive(play.id) }} onPointerLeave={() => setActive(null)}
           onFocus={() => setActive(play.id)} onBlur={() => setActive(null)}
           onClick={() => { setActive(null); setPinned(pinned === play.id ? null : play.id) }}
           onKeyDown={e => { if (e.key === 'Escape') { setPinned(null); setActive(null) } }}>
-          {emblem}{group.plays.length > 1 && `·${group.plays.length}`}
+          {icon ? <img src={`/scoring/${icon}.png`} width={24} height={24} alt="" /> : play.conversion_points === 2 ? '+2' : 'PAT'}
+          {group.plays.length > 1 && <span aria-hidden="true" className="absolute -right-2 -top-2 rounded-full bg-slate-700 px-1 text-[10px] text-white">{group.plays.length}</span>}
         </button>
       })}
     {selected && <ul className={`pointer-events-auto absolute inset-x-2 z-10 max-h-[48%] space-y-1 overflow-auto rounded-lg border border-slate-300 bg-white p-2 text-xs shadow dark:border-slate-600 dark:bg-slate-800 ${selected.y < .5 ? 'bottom-0' : 'top-0'}`}>

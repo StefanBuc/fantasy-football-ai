@@ -48,7 +48,8 @@ def parse_scoring_plays(records, event):
             ("interception", "punt return", "kickoff return", "blocked", "defensive", "fumble return"))
         plays[play_id] = dict(id=f"{event}:{play_id}", at=moment.astimezone(timezone.utc).isoformat(),
                               kind=kind, description=description, nfl_team_id=resource_id(play.get("team")),
-                              athlete_ids=ids(roles), conversion_ids=extra, defense_score=defensive,
+                              athlete_ids=ids(roles), conversion_ids=extra, conversion_points=conversion.get("value"),
+                              defense_score=defensive,
                               period=(play.get("period") or {}).get("number"), clock=(play.get("clock") or {}).get("displayValue"))
     return list(plays.values())
 
