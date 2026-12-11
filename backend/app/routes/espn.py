@@ -59,6 +59,7 @@ from app.services.live_scores import live_response, LiveLeagueClient
 from app.services.matchup_probability import estimate_win_chance, matchup_snapshot
 from app.services.matchup_timeline import history as matchup_history
 from app.services.lineup_optimizer import optimize_lineup
+from app.services.optimizer_history import track_recommendation
 from app.schemas.trade import LocalTradeRequest, TradeRequest, TradeRosters, TradeAnalysis
 from app.services.trade_analyzer import analyze_trade
 from app.config.security import auth_enabled
@@ -1031,7 +1032,8 @@ def build_optimized_lineup(league, league_id, season, team_id, week, include_fre
         raise HTTPException(status_code=502, detail="ESPN lineup settings or player availability could not be loaded.") from error
     return OptimizedLineupResponse(season=season, week=week, team_id=team_id,
         team_name=str(team.team_name), include_free_agents=include_free_agents,
-        generated_at=datetime.now(timezone.utc), **result)
+        generated_at=datetime.now(timezone.utc),
+        outcomes=track_recommendation(league_id, season, team_id, week, result), **result)
 
 
 def build_trade_rosters(league):

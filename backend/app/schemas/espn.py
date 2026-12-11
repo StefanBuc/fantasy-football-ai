@@ -228,7 +228,16 @@ class LineupChange(BaseModel):
     reason: str
 
 
+class OptimizerOutcome(BaseModel):
+    week: int
+    starts: list[str]
+    benches: list[str]
+    projected: float | None
+    actual: float | None
+
+
 class OptimizedLineupResponse(BaseModel):
+    outcomes: list[OptimizerOutcome] | None = None
     season: int
     week: int
     team_id: int

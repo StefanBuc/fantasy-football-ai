@@ -31,6 +31,28 @@ def settings_cache_isolated(monkeypatch):
     espn.optimizer_settings_cache.clear()
 
 
+def test_optimizer_records_once_and_grades_net_starter_changes(tmp_path, monkeypatch):
+    from app.services import optimizer_history
+    from app.services.prediction_history import PredictionHistory
+    history = PredictionHistory(tmp_path / "advice.db")
+    monkeypatch.setattr(optimizer_history, "utc_now", lambda: NOW)
+    result = optimize_lineup([player(1, 9, slot="QB"), player(2, 12)], {"QB": 1}, NOW)
+
+    def check(week=13):
+        return optimizer_history.track_recommendation(5, 2026, 1, week, result, history=history)
+
+    assert check() == [dict(week=13, starts=["Player 2"], benches=["Player 1"], projected=3, actual=None)]
+    with history.connect() as db:
+        for player_id, score in [(1, 20), (2, 18)]:
+            db.execute("""INSERT INTO predictions(scope,season,week,player_id,position,team,opponent_team,
+                predicted_points,projection_method,model_version,model_revision,generated_at,recorded_at,kickoff,
+                league_espn_id,league_points,actual_points) VALUES('espn:5',2026,13,?,'QB','BUF','MIA',10,
+                'model','v','r','t','t','t',?,10,?)""", (str(player_id), player_id, score))
+    assert len(check()) == 1 and check()[0]["actual"] == -2
+    monkeypatch.setattr(optimizer_history, "utc_now", lambda: FUTURE)
+    assert [row["week"] for row in check(14)] == [13]
+
+
 def test_flex_assignment_maximizes_total_without_using_a_player_twice():
     first = player(1, 20, 'RB', 'RB')
     second = player(2, 19, 'RB')

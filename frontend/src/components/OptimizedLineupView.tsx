@@ -168,6 +168,17 @@ export function OptimizedLineupView({ league, connectionMode, selectedTeamId, we
           <div key={label} className={panel}><p className="text-xs font-bold text-slate-500">{label}</p><p className="mt-2 text-3xl font-black tabular-nums">{label === 'Projected improvement' && value !== null && value > 0 ? '+' : ''}{points(value)} <span className="text-sm font-bold text-slate-400">pts</span></p></div>)}
       </div>
       <RecommendedChanges data={data} />
+      <details className={panel}>
+        <summary className="cursor-pointer font-black">Did the optimizer’s advice pay off?</summary>
+        <p className="mt-3 text-sm text-slate-500">The latest 20 distinct recommendations for this team and season. Each compares the original projected gain with the points you would have gained or lost by making all the suggested changes.</p>
+        {data.outcomes?.length ? <ul className="mt-2 divide-y divide-slate-200 dark:divide-slate-700">
+          {data.outcomes.map(row => <li key={JSON.stringify([row.week, row.starts, row.benches])} className="py-3 text-sm">
+            <p className="font-bold">Week {row.week} · Projected {row.projected === null ? '—' : signedPoints(row.projected)} · {row.actual === null ? 'Awaiting final points' : `Actual ${signedPoints(row.actual)}`}</p>
+            {!!row.starts.length && <p>Start {row.starts.join(', ')}</p>}
+            {!!row.benches.length && <p>Bench {row.benches.join(', ')}</p>}
+          </li>)}
+        </ul> : <p className="mt-3 text-sm">{data.outcomes == null ? 'Recommendation history unavailable.' : 'No pregame changes recorded yet.'}</p>}
+      </details>
       <RosterTable title="Recommended starting lineup" subtitle={`Starting slots for Week ${week}`}
         count={data.lineup.filter((entry) => entry.player).length} scoreLabel="Projected pts">
         {data.lineup.map((entry, index) => <OptimizerRow key={`${entry.slot}:${index}`} slot={entry.slot} player={entry.player}
