@@ -45,6 +45,17 @@ export function MatchupTimeline({ home, away, points, finished, pregame, retryAt
   const series = [{ name: away, pct: 'away_pct', score: 'away_score', finish: 'away_projected_final', color: 'text-emerald-600 dark:text-emerald-300' },
     { name: home, pct: 'home_pct', score: 'home_score', finish: 'home_projected_final', color: 'text-sky-600 dark:text-sky-300' }] as const
   const tied = selected.final && selected.home_pct === 0 && selected.away_pct === 0
+  const events = points.flatMap((p, i) => {
+    const previous = points[i - 1]
+    if (p.final && !previous?.final) return [{ i, label: 'Final score' }]
+    if (!previous || gap(i)) return []
+    const lead = Math.sign(p.home_score - p.away_score)
+    const swing = p.home_pct - previous.home_pct
+    if (lead !== Math.sign(previous.home_score - previous.away_score)) {
+      return [{ i, label: lead === 0 ? 'Score tied' : `${lead > 0 ? home : away} took the lead` }]
+    }
+    return Math.abs(swing) >= 10 ? [{ i, label: `${swing > 0 ? home : away} +${Math.abs(swing).toFixed(1)} pp` }] : []
+  })
   return <section className={panel}>
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <h2 className="font-black text-slate-950">Win-chance timeline</h2>
@@ -60,12 +71,19 @@ export function MatchupTimeline({ home, away, points, finished, pregame, retryAt
     </dl>
     <div className="mt-3 grid grid-cols-[2.2rem_1fr] gap-1">
       <div className="flex flex-col justify-between py-1 text-right text-[10px] text-slate-500"><span>100%</span><span>50%</span><span>0%</span></div>
-      <svg viewBox="0 0 600 112" preserveAspectRatio="none" className="h-28 w-full cursor-crosshair touch-pan-y" role="img"
+      <svg viewBox="0 0 600 112" preserveAspectRatio="none" className="h-28 w-full cursor-crosshair touch-pan-y" role="slider"
+        tabIndex={0} aria-valuemin={1} aria-valuemax={points.length} aria-valuenow={index + 1}
+        aria-valuetext={`${timeLabel(selected.checked_at)}, ${home} ${selected.home_pct}%`}
+        onKeyDown={e => {
+          const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: points.length - 1 }[e.key]
+          if (next !== undefined) { e.preventDefault(); setHover(null); setSelection(next >= points.length - 1 ? null : Math.max(0, next)) }
+        }}
         onPointerMove={e => { if (e.pointerType !== 'touch') setHover(nearest(e.clientX, e.currentTarget)) }}
         onPointerLeave={() => setHover(null)}
         onPointerDown={e => { const i = nearest(e.clientX, e.currentTarget); setSelection(i === points.length - 1 ? null : i) }}
         aria-label={`Recorded win chances for ${away} and ${home}. ${points.length} observations.`}>
         {[0, 50, 100].map(pct => <line key={pct} x1="6" x2="594" y1={y(pct)} y2={y(pct)} stroke="currentColor" className="text-slate-200 dark:text-slate-700" />)}
+        {events.map(event => <line key={event.i} x1={x(event.i)} x2={x(event.i)} y1="5" y2="106" stroke="currentColor" strokeDasharray="1 5" className="text-amber-500"><title>{event.label}</title></line>)}
         <line x1={x(index)} x2={x(index)} y1="4" y2="108" stroke="currentColor" strokeDasharray="3 3" className="text-slate-400" />
         {series.map(s => <g key={s.pct} className={s.color}>
           <path d={points.map((p, i) => `${gap(i) ? 'M' : 'L'}${x(i)} ${y(p[s.pct])}`).join(' ')}
@@ -76,11 +94,9 @@ export function MatchupTimeline({ home, away, points, finished, pregame, retryAt
     </div>
     <div className="ml-10 flex justify-between gap-3 text-xs text-slate-500"><span>{timeLabel(points[0].checked_at)}</span>
       {points.length > 1 && <span>{timeLabel(points[points.length - 1].checked_at)}</span>}</div>
-    {points.length > 1 && <label className="mt-3 flex items-center gap-3 text-xs font-semibold text-slate-500">
-      Inspect snapshot
-      <input type="range" min={0} max={points.length - 1} value={index} aria-valuetext={timeLabel(selected.checked_at)}
-        onChange={event => { const i = Number(event.target.value); setSelection(i === points.length - 1 ? null : i) }}
-        className="min-w-0 flex-1 accent-emerald-600" />
-    </label>}
+    {events.length > 0 && <details className="mt-3 text-xs"><summary className="cursor-pointer font-bold">Key moments ({events.length})</summary>
+      <ul className="mt-2 space-y-1">{events.map(({ i, label }) => <li key={i}><button type="button"
+        className="rounded px-2 py-1 text-left hover:bg-slate-100" onClick={() => { setHover(null); setSelection(i) }}>
+        {timeLabel(points[i].checked_at)} · {label}</button></li>)}</ul></details>}
   </section>
 }
