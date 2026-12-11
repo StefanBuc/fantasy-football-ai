@@ -20,7 +20,7 @@ def source_fingerprint() -> str:
         "services/NFL_data.py", "services/defense_features.py",
         "services/player_sequence_dataset.py", "services/special_teams_data.py",
         "services/special_teams_sequence_dataset.py", "services/teammate_injury_features.py",
-        "services/projection_slate.py", "services/projection_types.py",
+        "services/projection_slate.py", "services/projection_types.py", "services/weather_projection.py",
         "services/pytorch_inference.py", "services/pytorch_projection_model.py",
         "services/special_teams_inference.py", "services/kicker_depth.py", "config/model_config.py",
         "integrations/espn_roster_projection.py", "integrations/espn_player_matching.py",

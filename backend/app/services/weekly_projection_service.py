@@ -19,6 +19,7 @@ from app.services.performance import logger, timed_stage
 from app.services.prediction_history import record_predictions
 from app.services.projection_ranges import checkpoint_hashes
 from app.services.model_registry import selected_model_path
+from app.services.weather_projection import apply_weather
 
 from app.services.NFL_data import NFLData
 from app.services.projection_slate import (
@@ -217,10 +218,11 @@ class WeeklyProjectionService:
 
         with timed_stage("projection_batch", season=self.season,
                          position=normalized_position, players=len(requests)):
-            return project_position_slate(
+            slate = project_position_slate(
                 service=cast(PyTorchProjectionService, service),
                 requests=requests,
             )
+            return apply_weather(slate, normalized_position, getattr(self.data, "schedule", None))
 
     def project_week(
         self,

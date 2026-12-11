@@ -41,6 +41,11 @@ def scoreboard_conditions(event, competition):
              for c in competition.get("competitors", [])}
     venue = competition.get("venue") or {}
     weather = event.get("weather") or competition.get("weather") or {}
+    description = _text(weather.get("displayValue"))
+    if not description or not any(char.isalpha() for char in description):
+        description = _text(weather.get("conditionId"))
+    wind = _number(weather.get("windSpeed"))
     return _matchup(sides.get("away"), sides.get("home"), neutral_site=competition.get("neutralSite"),
                     venue=_text(venue.get("fullName")), indoor=venue.get("indoor"),
-                    weather=_text(weather.get("displayValue")), temperature_f=_number(weather.get("temperature")))
+                    weather=description, temperature_f=_number(weather.get("temperature")),
+                    **({"wind_mph": wind} if wind is not None else {}))
