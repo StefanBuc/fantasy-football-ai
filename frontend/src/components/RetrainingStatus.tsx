@@ -53,6 +53,12 @@ export function RetrainingStatus() {
             <td className="max-w-xs py-3"><p className="font-bold">{result.promote ? 'Promoted' : 'Kept current model'}</p><p className="mt-1 text-slate-500">{result.error ?? result.reason}{result.count != null ? ` ${result.count} evaluation games.` : ''}</p></td>
           </tr>)}</tbody>
         </table>
+        {Object.entries(status.positions).map(([position, result]) => result.by_week?.length ? <details key={position} className="mt-3 text-xs">
+          <summary className="cursor-pointer font-bold">{position === 'DST' ? 'D/ST' : position} weekly average miss</summary>
+          <table className="mt-2 w-full text-left tabular-nums"><thead><tr><th>Week</th><th>Samples</th><th>Candidate</th><th>Previous</th><th>Rolling average</th></tr></thead>
+            <tbody>{result.by_week.map(row => <tr key={row.week}><th>{row.week}</th><td>{row.count}</td><td>{points(row.candidate_mae)}</td><td>{points(row.incumbent_mae)}</td><td>{points(row.rolling_mae)}</td></tr>)}</tbody>
+          </table>
+        </details> : null)}
         <p className="mt-2 text-xs leading-5 text-slate-500">These errors use the same held-out player games for both models. They are separate from the live forecast history on the Accuracy page.</p>
       </div>}
     </>}

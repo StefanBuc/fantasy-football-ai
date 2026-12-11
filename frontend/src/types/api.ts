@@ -234,7 +234,8 @@ export type RetrainingStatus = {
   last_error?: string | null
   current_position?: string | null
   positions: Record<string, { promote: boolean; reason?: string; error?: string;
-    candidate_mae?: number; incumbent_mae?: number; count?: number }>
+    candidate_mae?: number; incumbent_mae?: number; count?: number
+    by_week?: { week: number; count: number; candidate_mae: number; incumbent_mae: number; rolling_mae: number }[] }>
   timezone: string
   device: string
 }

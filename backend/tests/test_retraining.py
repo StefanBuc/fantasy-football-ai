@@ -245,13 +245,15 @@ def test_real_cpu_training_saves_loadable_candidate_and_never_overwrites_incumbe
     torch.set_num_threads(1)
     try:
         result = training.train_position(position, special_frames() if position == "K" else offense_frames(),
-                                         2026, chronological_plan(11), destination)
+                                         2026, chronological_plan(18), destination)
     finally:
         torch.set_num_threads(old_threads)
     assert (destination / "model.pth").is_file() and (destination / "evaluation.json").is_file()
     saved = torch.load(destination / "model.pth", weights_only=True)
-    assert saved["training_cutoff"] == [2026, 1]
-    assert result["count"] == 128
+    assert saved["training_cutoff"] == [2026, 4]
+    assert result["count"] == 256
+    assert [r["week"] for r in result["by_week"]] == list(range(11, 19))
+    assert np.mean([r["candidate_mae"] for r in result["by_week"]]) == pytest.approx(result["candidate_mae"])
     assert path.read_bytes() == before
 
 

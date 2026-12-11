@@ -54,10 +54,12 @@ def stats_ready(frames, schedule, season, week):
 def chronological_plan(last_week):
     if last_week < 11:
         return None  # Need current-season training plus disjoint validation/calibration/evaluation.
-    return {"train_through": last_week - 10,
-            "validation": list(range(last_week - 9, last_week - 7)),
-            "calibration": list(range(last_week - 7, last_week - 3)),
-            "evaluation": list(range(last_week - 3, last_week + 1))}
+    evaluation_count = min(8, 4 + (last_week - 10) // 2)
+    train_end = last_week - evaluation_count - 6
+    return {"train_through": train_end,
+            "validation": list(range(train_end + 1, train_end + 3)),
+            "calibration": list(range(train_end + 3, train_end + 7)),
+            "evaluation": list(range(train_end + 7, last_week + 1))}
 
 
 def before_cutoff(frame, season, week):
@@ -166,7 +168,8 @@ def promotion_decision(actual, challenger, incumbent, rolling, fitted, *, min_sa
             "incumbent_bias": old_bias, "range_ready": bool(ready)}
 
 
-def train_position(position, frames, season, plan, destination, *, check_cancelled=lambda: None):
+def train_position(position, frames, season, plan, destination, *, check_cancelled=lambda: None,
+                   activate=True):
     check_cancelled()
     source = selected_model_path(position)
     source_hash = sha256(source.read_bytes()).hexdigest()
@@ -179,6 +182,11 @@ def train_position(position, frames, season, plan, destination, *, check_cancell
     incumbent, incumbent_sequence, incumbent_matchup, checkpoint, _ = load_projection_checkpoint(source, device)
     # A saved model's training/selection data must precede this evaluation.
     cutoff = checkpoint.get("training_cutoff")
+    if cutoff and cutoff[0] == season and checkpoint.get("evaluation_weeks"):
+        fresh = [week for week in plan["evaluation"] if week > max(checkpoint["evaluation_weeks"])]
+        if len(fresh) < 4:
+            return {"promote": False, "reason": "Waiting for four completed weeks after the current model was selected."}
+        plan = {**plan, "evaluation": fresh}
     if cutoff and tuple(cutoff) >= (season, min(plan["evaluation"])):
         raise ValueError("Incumbent training overlaps this evaluation window")
     if not cutoff and max(checkpoint.get("train_seasons", []) + checkpoint.get("validation_seasons", []) + checkpoint.get("test_seasons", []), default=0) >= season:
@@ -236,6 +244,19 @@ def train_position(position, frames, season, plan, destination, *, check_cancell
     point_column = checkpoint["feature_cols"].index("fantasy_points" if position in {"K", "DST"} else "fantasy_points_ppr")
     rolling = raw[:, :, point_column].mean(axis=1)
     report = promotion_decision(actual["evaluation"], predicted["evaluation"], old, rolling, fitted)
+    weeks = np.array([holdout.sample_metadata[i]["week"] for i in indices["evaluation"]])
+    weekly = []
+    for week in plan["evaluation"]:
+        mask = weeks == week
+        if mask.any():
+            errors = [float(np.abs(values[mask] - actual["evaluation"][mask]).mean())
+                      for values in (predicted["evaluation"], old, rolling)]
+            if all(math.isfinite(value) for value in errors):
+                weekly.append(dict(week=week, count=int(mask.sum()), candidate_mae=errors[0],
+                                   incumbent_mae=errors[1], rolling_mae=errors[2]))
+    if len(weekly) != len(plan["evaluation"]):
+        report.update(promote=False, reason="One or more evaluation weeks lack valid paired results.")
+    report["by_week"] = weekly
     report.update(position=position, season=season, plan=plan, train_count=len(training), best_epoch=best_epoch,
                   validation_count=len(indices["validation"]), calibration_count=len(indices["calibration"]),
                   device=str(device), incumbent_sha256=source_hash)
@@ -255,6 +276,6 @@ def train_position(position, frames, season, plan, destination, *, check_cancell
         position: {"checkpoint_sha256": candidate_hash, "methods": {"model": fitted}}}})
     atomic_json(destination / "evaluation.json", report)
     check_cancelled()
-    if report["promote"]:
+    if activate and report["promote"]:
         promote(position, checkpoint_path, range_path, expected_incumbent=source_hash, report=report)
     return report
