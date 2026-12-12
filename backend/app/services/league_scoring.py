@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import requests
 from espn_api.football.constant import PLAYER_STATS_MAP
 
+from app.integrations.espn_fantasy import YARDS_PER_GAME_IDS
 from app.services.espn_benchmark import app_points
 from app.services.performance import logger
 from app.services.result_cache import ResultCache
@@ -69,6 +70,8 @@ def card_lines(payload, season, positions):
             # Several ESPN IDs alias the same name. Prefer the original yardage and reception IDs.
             stats = {}
             for key in sorted(row.get("stats") or {}, key=int):
+                if key in YARDS_PER_GAME_IDS:
+                    continue
                 stats.setdefault(PLAYER_STATS_MAP.get(int(key), key), row["stats"][key])
             prefix = "projected_" if source == 1 else ""
             period = weeks.setdefault(week, {})

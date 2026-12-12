@@ -3,8 +3,12 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from espn_api.football.player import Player
+from espn_api.requests.espn_requests import EspnFantasyRequests
 
+from app.integrations.espn_fantasy import WeeklyStatRequests
 from app.services import prediction_actuals
+from app.services.espn_benchmark import espn_benchmark
 from app.services.league_scoring import card_lines, cards, scoring_fields, scoring_lines
 from app.services.live_scores import LiveLeagueClient
 from app.schemas.espn import OptimizerPlayer
@@ -20,6 +24,29 @@ def stat_line(stats, total, week=10, source=1):
 
 def lines(position, *rows):
     return card_lines({"players": [{"player": {"id": 1, "stats": list(rows)}}]}, 2026, {1: position})[1]
+
+
+@pytest.mark.parametrize("rostered", [True, False])
+@pytest.mark.parametrize(("position", "stats", "baseline"), [
+    ("QB", {"3": 250, "22": 500, "4": 2}, 18),
+    ("RB", {"24": 95, "40": 190, "42": 35, "61": 70, "53": 4}, 17),
+    ("WR", {"61": 164, "42": 82, "53": 5}, 13.2),
+])
+def test_weekly_yards_survive_espn_player_parsing(monkeypatch, rostered, position, stats, baseline):
+    # 0.5 projected games doubles the per-game rates. A genuine league
+    # scoring difference must still be applied after removing those rates.
+    row = stat_line({**stats, "210": 0.5}, baseline - 2)
+    player = {"id": 1, "fullName": "Starter", "eligibleSlots": [0], "proTeamId": 1, "stats": [row]}
+    entry = {"playerPoolEntry": {"player": player}} if rostered else {"player": player}
+    payload = {"teams": [{"roster": {"entries": [entry]}}]} if rostered else {"players": [entry]}
+    monkeypatch.setattr(EspnFantasyRequests, "league_get", lambda *args, **kwargs: payload)
+    response = WeeklyStatRequests("nfl", 2026, 123).league_get()
+    parsed = Player(response["teams"][0]["roster"]["entries"][0] if rostered else response["players"][0], 2026)
+    parsed.position = position
+    assert espn_benchmark(parsed, 10)["espn_predicted_points"] == pytest.approx(baseline)
+    data = scoring_lines(None, {1: parsed}, 2026)[1]
+    assert scoring_fields(data, 10, 10, 15)["league_points"] == pytest.approx(13)
+    assert lines(position, stat_line(stats, baseline - 2))[10][0][0] == pytest.approx(baseline)
 
 
 @pytest.mark.parametrize(("position", "stats", "league", "baseline"), [
