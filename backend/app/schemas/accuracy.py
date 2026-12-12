@@ -4,12 +4,18 @@ from pydantic import BaseModel
 
 AccuracyPosition = Literal["QB", "RB", "WR", "TE", "K", "DST"]
 AccuracyRosterCategory = Literal["starter", "bench", "free_agent", "unknown"]
+ResultStatus = Literal["graded", "pending", "did_not_play", "unresolved"]
 
 
-class AccuracyMetrics(BaseModel):
+class UngradedCounts(BaseModel):
+    pending: int
+    did_not_play: int
+    unresolved: int
+
+
+class AccuracyMetrics(UngradedCounts):
     saved: int
     scored: int
-    pending: int
     mae: float | None
     bias: float | None
 
@@ -49,7 +55,8 @@ class PredictionRecord(BaseModel):
     actual_updated_at: str | None
     floor_points: float | None = None
     ceiling_points: float | None = None
-    range_result: Literal["pending", "unavailable", "below", "inside", "above"]
+    result_status: ResultStatus
+    range_result: Literal["pending", "did_not_play", "unresolved", "unavailable", "below", "inside", "above"]
     espn_predicted_points: float | None = None
     espn_scoring: str | None = None
     espn_recorded_at: str | None = None
@@ -99,9 +106,8 @@ class ErrorDistribution(BaseModel):
     buckets: list[ErrorBucket]
 
 
-class ESPNMetrics(BaseModel):
+class ESPNMetrics(UngradedCounts):
     count: int
-    pending: int
     ai_mae: float | None
     espn_mae: float | None
     ai_closer: int

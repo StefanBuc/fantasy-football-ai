@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Path, Query
 from filelock import Timeout
 
-from app.schemas.accuracy import AccuracyPosition, AccuracyReport, SyncResult, CombinedSyncResult, AutomationStatus, AccuracyRosterCategory
+from app.schemas.accuracy import AccuracyPosition, AccuracyReport, SyncResult, CombinedSyncResult, AutomationStatus, AccuracyRosterCategory, ResultStatus
 from app.services.prediction_history import prediction_history
 from app.services.matchup_accuracy import matchup_accuracy
 from app.services.prediction_actuals import SeasonResults, sync_actuals
@@ -28,12 +28,13 @@ def get_accuracy(season: Season, league_id: League = None,
                  week: Annotated[int | None, Query(ge=1, le=18)] = None,
                  position: AccuracyPosition | None = None,
                  roster_category: AccuracyRosterCategory | None = None,
+                 result_status: ResultStatus | None = None,
                  limit: Annotated[int, Query(ge=1, le=200)] = 100,
                  offset: Annotated[int, Query(ge=0)] = 0):
     try:
         report = prediction_history.report(season, history_scope(league_id), week, position, limit, offset,
-                                         roster_category=roster_category)
-        if league_id and not position and not roster_category:
+                                         roster_category=roster_category, result_status=result_status)
+        if league_id and not position and not roster_category and not result_status:
             report["matchup_accuracy"] = matchup_accuracy(prediction_history, league_id, season, week)
         return report
     except (OSError, sqlite3.Error) as error:

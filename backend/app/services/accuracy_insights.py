@@ -15,7 +15,7 @@ def finite(value):
 def range_result(row):
     actual, low, high = (row.get(key) for key in ("actual_points", "floor_points", "ceiling_points"))
     if not finite(actual):
-        return "pending"
+        return row.get("ungraded_status") or "pending"
     if not finite(low) or not finite(high) or low > high:
         return "unavailable"
     return "below" if actual < low else "above" if actual > high else "inside"
@@ -58,7 +58,10 @@ def espn_metrics(rows):
     ai_closer = sum(a < b and not math.isclose(a, b, abs_tol=1e-8, rel_tol=0) for a, b in zip(ai, espn))
     count = len(matched)
     ai_mae, espn_mae = (sum(values) / count if count else None for values in (ai, espn))
-    return {"count": count, "pending": sum(paired(row) and row.get("actual_points") is None for row in rows),
+    ungraded = [row.get("ungraded_status") or "pending" for row in rows
+                if row.get("actual_points") is None and paired(row)]
+    return {"count": count, "pending": ungraded.count("pending"),
+            "did_not_play": ungraded.count("did_not_play"), "unresolved": ungraded.count("unresolved"),
             "ai_mae": ai_mae, "espn_mae": espn_mae, "ai_closer": ai_closer,
             "espn_closer": count - ties - ai_closer, "ties": ties,
             "mae_improvement": espn_mae - ai_mae if count else None}

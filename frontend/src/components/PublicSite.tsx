@@ -158,7 +158,10 @@ export function PerformanceTiles({ data, error, loading }: { data: PublicPerform
     {loading && !data && <p role="status" className="mt-4 text-xs text-slate-400">Loading saved model results...</p>}
     {error && <p role="status" className="mt-4 text-xs text-amber-300">Model performance is temporarily unavailable.{data ? ' Showing the last loaded results.' : ' The preview below is still available.'}</p>}
     {!error && data?.state === 'collecting' && <p className="mt-4 text-sm leading-6 text-slate-400">Collecting results. {data.saved ? `${data.saved.toLocaleString()} forecasts saved; graded results will appear after eligible games are published and synced.` : 'Performance figures will appear as pregame forecasts and published results are collected.'}</p>}
-    {data?.state === 'ready' && <p className="mt-4 text-xs text-slate-400">{data.pending.toLocaleString()} saved forecasts awaiting results.{data.latest_week !== null ? ` Latest graded week: ${data.latest_week}.` : ''}</p>}
+    {data && data.saved > 0 && <p className="mt-4 text-xs text-slate-400">
+      {data.pending.toLocaleString()} pending · {(data.did_not_play ?? 0).toLocaleString()} did not play · {(data.unresolved ?? 0).toLocaleString()} unresolved
+      {data.latest_week !== null && ` · Last graded week ${data.latest_week}`}
+    </p>}
   </div>
 }
 

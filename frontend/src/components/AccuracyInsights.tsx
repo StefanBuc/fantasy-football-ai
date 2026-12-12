@@ -55,7 +55,7 @@ export function AccuracyInsights({ report }: { report: AccuracyReport }) {
         <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm"><span><strong>{espn.ai_closer}</strong> AI closer</span><span><strong>{espn.espn_closer}</strong> ESPN closer</span><span><strong>{espn.ties}</strong> ties</span></div>
       </> : <p className="mt-5 text-sm text-slate-500">{espn.pending
         ? 'Collecting paired forecasts. Average errors appear after game results are synced.'
-        : 'No matching pregame ESPN observations for these filters. Comparisons need both forecasts for the same player and game.'}</p>}
+        : espn.did_not_play || espn.unresolved ? 'The matching ESPN forecasts have no graded results for these filters.' : 'No matching pregame ESPN observations for these filters. Comparisons need both forecasts for the same player and game.'}</p>}
       {comparisonPositions.length > 0 && <div className="mt-5 overflow-x-auto"><table className="w-full text-right text-xs">
         <thead className="text-slate-500"><tr><th className="pb-3 text-left">Position</th><th>Paired results</th><th>AI avg miss</th><th>ESPN avg miss</th></tr></thead>
         <tbody>{comparisonPositions.map((row) => <tr key={row.position} className="border-t border-slate-100">
@@ -63,7 +63,7 @@ export function AccuracyInsights({ report }: { report: AccuracyReport }) {
             {row.pending > 0 && <span className="mt-1 block font-normal text-slate-500">{row.pending} awaiting results</span>}
           </th>
           {row.count || row.pending ? <><td>{row.count}</td><td>{number(row.ai_mae)}</td><td>{number(row.espn_mae)}</td></>
-            : <td colSpan={3} className="text-slate-500">No comparable pregame ESPN forecast saved</td>}
+            : <td colSpan={3} className="text-slate-500">{row.did_not_play || row.unresolved ? 'No graded results' : 'No comparable pregame ESPN forecast saved'}</td>}
         </tr>)}</tbody>
       </table></div>}
       <p className="mt-4 text-xs leading-6 text-slate-500">Only ESPN forecasts observed before kickoff qualify. The comparison includes model and fallback estimates. A small sample does not establish which forecaster is consistently better.</p>

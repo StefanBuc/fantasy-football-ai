@@ -181,7 +181,8 @@ def test_actuals_metrics_scope_and_stat_corrections(monkeypatch):
                        now=KICKOFF + timedelta(days=1))
     assert result == {"updated_count": 2, "checked_count": 2}
     report = prediction_history.report(2026, "espn:123")
-    assert report["summary"] == {"saved": 2, "scored": 2, "pending": 0, "mae": 4, "bias": 0}
+    assert report["summary"] == {"saved": 2, "scored": 2, "pending": 0, "did_not_play": 0,
+                                 "unresolved": 0, "mae": 4, "bias": 0}
     assert report["by_model"][0]["model_revision"] == "revision-a"
     assert report["by_model"][0]["mae"] == 4
     assert prediction_history.report(2026, "espn:456")["summary"]["scored"] == 0
@@ -200,16 +201,17 @@ def test_actuals_metrics_scope_and_stat_corrections(monkeypatch):
     (completed(), weekly(fantasy_points_ppr=float("nan")), KICKOFF + timedelta(days=1)),
     (completed(), pd.DataFrame(), KICKOFF + timedelta(days=1)),
 ])
-def test_partial_missing_live_or_wrong_game_stats_stay_pending(monkeypatch, games, stats, now):
+def test_partial_missing_live_or_wrong_game_stats_stay_ungraded(monkeypatch, games, stats, now):
     record(monkeypatch)
     assert reconcile(prediction_history, 2026, "espn:123", games, stats, {}, now=now)["checked_count"] == 0
     assert prediction_history.report(2026, "espn:123")["summary"]["mae"] is None
 
 
-def test_duplicate_actuals_stay_pending(monkeypatch):
+def test_duplicate_actuals_stay_ungraded(monkeypatch):
     record(monkeypatch)
     assert reconcile(prediction_history, 2026, "espn:123", completed(),
                      pd.concat([weekly(), weekly()]), {}, now=KICKOFF + timedelta(days=1))["checked_count"] == 0
+    assert prediction_history.report(2026, "espn:123")["summary"]["unresolved"] == 1
 
 
 def test_kicker_and_dst_use_app_scoring_and_normalized_ids(monkeypatch):

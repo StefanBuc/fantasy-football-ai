@@ -117,10 +117,11 @@ test('authenticated public navigation points to the dashboard', () => {
 
 test('performance shows measured error, threshold, and sample size without claiming an accuracy percentage', () => {
   const markup = renderToStaticMarkup(createElement(PerformanceTiles, { loading: false, error: null, data: {
-    state: 'ready', season: 2026, saved: 3, compared: 2, pending: 1, mae: 7, within_five_pct: 50,
+    state: 'ready', season: 2026, saved: 10, compared: 2, pending: 1, did_not_play: 3, unresolved: 4, mae: 7, within_five_pct: 50,
     last_result_update: '2026-11-25T15:00:00Z', latest_week: 12,
   }}))
-  for (const value of ['7.00 pts', '50.0%', 'Within 5 points', 'Forecasts graded', 'Latest graded week: 12']) assert.ok(markup.includes(value), value)
+  for (const value of ['7.00 pts', '50.0%', 'Within 5 points', 'Forecasts graded', 'Last graded week 12',
+    '1 pending', '3 did not play', '4 unresolved']) assert.ok(markup.includes(value), value)
   assert.ok(!markup.includes('accuracy %'))
 })
 

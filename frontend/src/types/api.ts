@@ -220,10 +220,14 @@ export type LocalLeaguePlayersInput = {
   week: number
 }
 
+export type ResultStatus = 'graded' | 'pending' | 'did_not_play' | 'unresolved'
+
 export type AccuracyMetrics = {
   saved: number
   scored: number
   pending: number
+  did_not_play: number
+  unresolved: number
   mae: number | null
   bias: number | null
 }
@@ -268,7 +272,8 @@ export type AccuracyRecord = {
   actual_updated_at: string | null
   floor_points: number | null
   ceiling_points: number | null
-  range_result: 'pending' | 'unavailable' | 'below' | 'inside' | 'above'
+  result_status: ResultStatus
+  range_result: Exclude<ResultStatus, 'graded'> | 'unavailable' | 'below' | 'inside' | 'above'
   espn_predicted_points: number | null
   espn_recorded_at: string | null
   scoring_basis?: string
@@ -283,6 +288,7 @@ export type RangeMetrics = {
 }
 
 export type ESPNMetrics = {
+  did_not_play: number; unresolved: number
   count: number; pending: number; ai_mae: number | null; espn_mae: number | null
   ai_closer: number; espn_closer: number; ties: number; mae_improvement: number | null
 }
@@ -311,6 +317,7 @@ export type AccuracyReport = {
 
 export type AccuracyQuery = {
   season: number
+  result_status?: ResultStatus
   league_id?: number
   week?: number
   position?: string

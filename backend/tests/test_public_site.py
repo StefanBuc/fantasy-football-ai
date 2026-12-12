@@ -42,7 +42,8 @@ def test_public_summary_is_anonymous_readonly_and_never_loads_models(visitor, mo
     assert response.json()['compared'] == 0
     assert response.json()['mae'] is None
     assert response.json()['within_five_pct'] is None
-    assert response.json()['homepage'] == {'average_miss':'—','within_five':'—','graded':'0','pending':'0'}
+    assert response.json()['homepage'] == {'average_miss':'—','within_five':'—','graded':'0','pending':'0',
+                                           'did_not_play':'0','unresolved':'0'}
     assert not prediction_history.path.exists()
     assert not account_path().exists()
     load.assert_not_called()
@@ -60,7 +61,8 @@ def test_public_metrics_only_include_nfl_wide_results_and_show_sample_size(visit
     assert (data['saved'], data['compared'], data['pending']) == (3, 2, 1)
     assert data['mae'] == 7
     assert data['within_five_pct'] == 50
-    assert data['homepage'] == {'average_miss':'7.00 pts','within_five':'50.0%','graded':'2','pending':'1'}
+    assert data['homepage'] == {'average_miss':'7.00 pts','within_five':'50.0%','graded':'2','pending':'1',
+                                'did_not_play':'0','unresolved':'0'}
     assert (data['model_compared'], data['fallback_compared']) == (1, 1)
     assert (data['latest_week'], data['latest_week_compared'], data['latest_week_mae']) == (12, 1, 10)
     assert data['last_result_update'] == '2026-11-25T15:00:00+00:00'

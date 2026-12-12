@@ -2,11 +2,14 @@
 
 from datetime import datetime, timedelta
 from functools import cached_property
+from io import BytesIO
 import math
 
 import pandas as pd
+import requests
 
-from app.services.NFL_data import NFLData
+from app.services.NFL_data import NFLData, WEEKLY_ROSTERS_URL
+from app.services.performance import logger
 from app.services.prediction_history import game_times, normalize_team, utc_now
 from app.services.special_teams_data import load_special_teams_weekly
 from app.services.nfl_schedule import load_schedules
@@ -20,7 +23,34 @@ def next_morning(kickoff):
     return max(kickoff + timedelta(hours=12), morning).to_pydatetime()
 
 
-def reconcile(history, season, scope, schedule, weekly, special, now=None, automatic=False, kicker_ids=None):
+def roster_inactivity(rosters, season):
+    """Only an unambiguous inactive designation for this regular-season game confirms a DNP."""
+    rows = rosters[(rosters.season == season) & (rosters.game_type == "REG")]
+    statuses = {}
+    for row in rows.dropna(subset=["week", "gsis_id", "team"]).itertuples():
+        key = (int(row.week), normalize_team(row.team), str(row.gsis_id))
+        statuses[key] = statuses.get(key, True) and str(row.status).upper() == "INA"
+    return statuses
+
+
+def save_results(history, results, missing, source):
+    # No roster download for a fully matched sync. Never infer inactivity from
+    # a zero, an absent stat line, or a player's current injury designation.
+    statuses = getattr(source, "inactivity", {}) if missing else {}
+    ungraded = []
+    for row, player_id in missing:
+        inactive = statuses.get((row["week"], row["team"], player_id)) if row["position"] != "DST" else False
+        if inactive is None and row.get("ungraded_status") == "did_not_play":
+            continue  # Preserve positive evidence across roster-feed outages.
+        status = "did_not_play" if inactive else "unresolved"
+        if status != row.get("ungraded_status"):
+            key = (row["scope"], row["season"], row["week"], row["position"], row["player_id"])
+            ungraded.append((key, status))
+    history.update_actuals(results, ungraded)
+
+
+def reconcile(history, season, scope, schedule, weekly, special, now=None, automatic=False, kicker_ids=None,
+              source=None):
     now = now or utc_now()
     rows = history.rows(season, scope)
     games_by_week = {week: game_times(schedule, season, week) for week in {row["week"] for row in rows}}
@@ -52,6 +82,7 @@ def reconcile(history, season, scope, schedule, weekly, special, now=None, autom
                 item.get("fantasy_points"))
 
     results = []
+    missing = []
     changed = 0
     for row in rows:
         if row.get("league_espn_id") is not None:
@@ -59,7 +90,7 @@ def reconcile(history, season, scope, schedule, weekly, special, now=None, autom
         game = games_by_week[row["week"]].get(row["team"])
         if not game:
             continue
-        opponent, kickoff, source = game
+        opponent, kickoff, game_data = game
         # Wait until the following day and require published game scores. This is
         # deliberately not live scoring: incomplete games/stat feeds stay pending.
         if opponent != row["opponent_team"] or now < kickoff + timedelta(hours=12):
@@ -68,22 +99,24 @@ def reconcile(history, season, scope, schedule, weekly, special, now=None, autom
             continue
         if any(datetime.fromisoformat(row[key]) >= kickoff for key in ("recorded_at", "generated_at")):
             continue
-        if any(pd.isna(source.get(key)) for key in ("home_score", "away_score", "result")):
+        if any(pd.isna(game_data.get(key)) for key in ("home_score", "away_score", "result")):
             continue
         player_id = row["player_id"]
         if row["position"] == "K" and player_id.startswith("TEAM:"):
             if normalize_team(player_id) != row["team"]:
+                if row["actual_points"] is None:
+                    missing.append((row, None))
                 continue
             player_id = (kicker_ids or {}).get(normalize_kicker_name(row["player_name"]))
-            if not player_id:
-                continue
         key = (row["position"], season, row["week"], player_id, row["team"])
         if key in duplicates or key not in actuals:
+            if row["actual_points"] is None:
+                missing.append((row, player_id))
             continue  # Missing stats are not evidence of a zero-point game.
         points = actuals[key]
         changed += row["actual_points"] != points
         results.append(((scope, season, row["week"], row["position"], row["player_id"]), points))
-    history.update_actuals(results)
+    save_results(history, results, missing, source)
     return {"updated_count": changed, "checked_count": len(results)}
 
 
@@ -103,6 +136,18 @@ class SeasonResults:
     @cached_property
     def weekly(self):
         return self.data._load_weekly_player_data()
+
+    @cached_property
+    def inactivity(self):
+        try:
+            response = requests.get(WEEKLY_ROSTERS_URL.format(season=self.season), timeout=(3, 12))
+            response.raise_for_status()
+            frame = pd.read_parquet(BytesIO(response.content),
+                columns=["season", "game_type", "week", "team", "gsis_id", "status"])
+            return roster_inactivity(frame, self.season)
+        except Exception as error:
+            logger.warning("Weekly inactivity unavailable for %s: %s", self.season, type(error).__name__)
+            return {}
 
     @cached_property
     def special(self):
@@ -156,14 +201,17 @@ def sync_actuals(history, season, scope, automatic=False, source=None):
             continue
         scores = source.league_scores(int(scope.split(":")[1]), week, {r["league_espn_id"] for r in rows})
         updates = []
+        missing = []
         for row in rows:
             score = scores.get(row["league_espn_id"], {})
             points = score.get("points")
             if points is None or score.get("team") != row["team"]:
+                if row["actual_points"] is None:
+                    missing.append((row, row["player_id"]))
                 continue
             updates.append(((scope, season, week, row["position"], row["player_id"]), points))
             result["updated_count"] += points != row["actual_points"]
-        history.update_actuals(updates)
+        save_results(history, updates, missing, source)
         result["checked_count"] += len(updates)
     if standard:
         positions = {row["position"] for row in standard}
@@ -171,7 +219,7 @@ def sync_actuals(history, season, scope, automatic=False, source=None):
         app_result = reconcile(history, season, scope, schedule,
             source.weekly if positions & {"QB", "RB", "WR", "TE"} else None,
             source.special if positions & {"K", "DST"} else {}, now=now, automatic=automatic,
-            kicker_ids=source.kicker_ids if needs_kicker_ids else {})
+            kicker_ids=source.kicker_ids if needs_kicker_ids else {}, source=source)
         for key, value in app_result.items():
             result[key] += value
     return result

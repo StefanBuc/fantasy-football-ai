@@ -7,6 +7,8 @@ export type PublicPerformance = {
   saved: number
   compared: number
   pending: number
+  did_not_play: number
+  unresolved: number
   mae: number | null
   within_five_pct: number | null
   model_compared: number

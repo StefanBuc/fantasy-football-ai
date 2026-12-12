@@ -24,3 +24,9 @@
             - field: homepage.pending
               label: PENDING
               format: text
+            - field: homepage.did_not_play
+              label: DNP
+              format: text
+            - field: homepage.unresolved
+              label: UNRESOLVED
+              format: text

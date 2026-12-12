@@ -24,6 +24,8 @@ class PublicPerformance(BaseModel):
     saved: int = 0
     compared: int = 0
     pending: int = 0
+    did_not_play: int = 0
+    unresolved: int = 0
     mae: float | None = None
     within_five_pct: float | None = None
     model_compared: int = 0
@@ -42,6 +44,8 @@ class PublicPerformance(BaseModel):
             "within_five": f"{self.within_five_pct:.1f}%" if self.within_five_pct is not None else "—",
             "graded": f"{self.compared:,}",
             "pending": f"{self.pending:,}",
+            "did_not_play": f"{self.did_not_play:,}",
+            "unresolved": f"{self.unresolved:,}",
         }
 
 
@@ -52,7 +56,12 @@ def read_public_performance(season):
     # The public endpoint cannot create, migrate, or write to the history DB.
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=3)) as db:
         db.row_factory = sqlite3.Row
-        row = db.execute("""SELECT COUNT(*) AS saved, COUNT(actual_points) AS compared,
+        # An anonymous visit may precede the first migration by the worker.
+        status = "ungraded_status" if any(col["name"] == "ungraded_status"
+            for col in db.execute("PRAGMA table_info(predictions)")) else "NULL"
+        row = db.execute(f"""SELECT COUNT(*) AS saved, COUNT(actual_points) AS compared,
+            COUNT(CASE WHEN actual_points IS NULL AND {status}='did_not_play' THEN 1 END) AS did_not_play,
+            COUNT(CASE WHEN actual_points IS NULL AND {status}='unresolved' THEN 1 END) AS unresolved,
             AVG(ABS(predicted_points-actual_points)) AS mae,
             AVG(CASE WHEN actual_points IS NOT NULL THEN
                 CASE WHEN ABS(predicted_points-actual_points)<=5 THEN 100.0 ELSE 0.0 END END) AS within_five_pct,
@@ -64,7 +73,9 @@ def read_public_performance(season):
             AVG(ABS(predicted_points-actual_points)) AS mae
             FROM predictions WHERE scope='weekly' AND season=? AND week=?""", (season, row["latest_week"])).fetchone()
         return PublicPerformance(season=season, state="ready" if row["compared"] else "collecting",
-            saved=row["saved"], compared=row["compared"], pending=row["saved"]-row["compared"],
+            saved=row["saved"], compared=row["compared"],
+            pending=row["saved"]-row["compared"]-row["did_not_play"]-row["unresolved"],
+            did_not_play=row["did_not_play"], unresolved=row["unresolved"],
             mae=row["mae"], within_five_pct=row["within_five_pct"], model_compared=row["model_compared"] or 0,
             fallback_compared=row["compared"]-(row["model_compared"] or 0), last_result_update=row["last_result_update"],
             latest_week=row["latest_week"], latest_week_mae=latest["mae"], latest_week_compared=latest["compared"])

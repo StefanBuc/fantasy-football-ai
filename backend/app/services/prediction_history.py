@@ -126,7 +126,8 @@ class PredictionHistory:
                              "espn_predicted_points": "REAL", "espn_scoring": "TEXT", "espn_recorded_at": "TEXT",
                              "roster_category": "TEXT", "roster_recorded_at": "TEXT",
                              "league_points": "REAL", "league_scale": "REAL", "league_espn_id": "INTEGER",
-                             "league_benchmark": "REAL", "league_benchmark_at": "TEXT"}
+                             "league_benchmark": "REAL", "league_benchmark_at": "TEXT",
+                             "ungraded_status": "TEXT"}
             existing = {row[1] for row in connection.execute("PRAGMA table_info(predictions)")}
             if not set(range_columns).issubset(existing):
                 with connection:
@@ -235,6 +236,7 @@ class PredictionHistory:
                         projection_method=excluded.projection_method,
                         model_version=excluded.model_version, model_revision=excluded.model_revision,
                         generated_at=excluded.generated_at, recorded_at=excluded.recorded_at,
+                        ungraded_status=NULL,
                         kickoff=excluded.kickoff, floor_points=excluded.floor_points,
                         ceiling_points=excluded.ceiling_points, range_note=excluded.range_note,
                         range_revision=excluded.range_revision,
@@ -282,10 +284,13 @@ class PredictionHistory:
             return {(row["position"], row["player_id"]): scored_row(dict(row)) for row in connection.execute(
                 "SELECT * FROM predictions WHERE season=? AND week=? AND scope=?", (season, week, scope))}
 
-    def update_actuals(self, results):
+    def update_actuals(self, results, ungraded=()):
         with self.connect() as connection:
+            connection.executemany("""UPDATE predictions SET ungraded_status=?
+                WHERE scope=? AND season=? AND week=? AND position=? AND player_id=? AND actual_points IS NULL""",
+                ((status, *key) for key, status in ungraded))
             for key, points in results:
-                connection.execute("""UPDATE predictions SET actual_points=?, actual_updated_at=?
+                connection.execute("""UPDATE predictions SET actual_points=?, actual_updated_at=?, ungraded_status=NULL
                     WHERE scope=? AND season=? AND week=? AND position=? AND player_id=?""",
                     (points, utc_now().isoformat(), *key))
 
@@ -321,12 +326,17 @@ class PredictionHistory:
                 for field in ("espn_predicted_points", "espn_scoring", "espn_recorded_at"):
                     row[field] = match[1][field]
 
-    def report(self, season, scope, week=None, position=None, limit=100, offset=0, roster_category=None):
+    def report(self, season, scope, week=None, position=None, limit=100, offset=0, roster_category=None,
+               result_status=None):
         rows = self.rows(season, scope)
         if scope == "weekly" and rows:
             self.weekly_benchmarks(season, rows)
         if scope.startswith("espn:"):
             rows = [scored_row(row) for row in rows if row["league_espn_id"] is None or row["league_points"] is not None]
+        for row in rows:
+            row["result_status"] = "graded" if row["actual_points"] is not None else row["ungraded_status"] or "pending"
+        if result_status:
+            rows = [row for row in rows if row["result_status"] == result_status]
         trend_rows = [row for row in rows if position is None or row["position"] == position]
         coverage_rows = [row for row in trend_rows if week is None or row["week"] == week]
         known = sum(row.get("roster_category") is not None for row in coverage_rows)
@@ -337,7 +347,9 @@ class PredictionHistory:
         def metrics(items):
             errors = [row["predicted_points"] - row["actual_points"]
                       for row in items if row["actual_points"] is not None]
-            return {"saved": len(items), "scored": len(errors), "pending": len(items) - len(errors),
+            return {"saved": len(items), "scored": len(errors),
+                    **{status: sum(row["result_status"] == status for row in items)
+                       for status in ("pending", "did_not_play", "unresolved")},
                     "mae": sum(abs(error) for error in errors) / len(errors) if errors else None,
                     "bias": sum(errors) / len(errors) if errors else None}
 

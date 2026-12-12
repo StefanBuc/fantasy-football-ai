@@ -87,7 +87,8 @@ def test_roster_filter_applies_to_every_metric_before_pagination_and_preserves_u
     response = client.get("/api/accuracy/2026?league_id=123&week=10&position=QB&roster_category=starter&limit=1&offset=1")
     assert response.status_code == 200
     body = response.json()
-    assert body["summary"] == {"saved": 2, "scored": 2, "pending": 0, "mae": 5, "bias": 5}
+    assert body["summary"] == {"saved": 2, "scored": 2, "pending": 0, "did_not_play": 0,
+                               "unresolved": 0, "mae": 5, "bias": 5}
     assert len(body["records"]) == 1 and body["records"][0]["roster_category"] == "starter"
     assert body["roster_coverage"] == {"total": 5, "recorded": 4, "unknown": 1}
     assert body["by_position"][0]["scored"] == body["by_model"][0]["scored"] == 2
