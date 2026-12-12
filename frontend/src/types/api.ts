@@ -113,6 +113,7 @@ export type ScoringPlay = {
 }
 
 export type ScoreboardMatchup = {
+  lineup_version?: string | null
   timeline_retry_at?: string | null
   timeline?: MatchupObservation[] | null
   home_team_id: number

@@ -57,6 +57,31 @@ def test_historical_team_uses_weekly_box_not_current_roster_or_current_injury(mo
         espn.build_team_projection_response(league, 123, 2026, 2, 10, service)
 
 
+def test_lineup_version_detects_swaps_on_either_team_only_for_current_week():
+    league = league_with_scores()
+    league.current_week = 10
+    for idx, team in enumerate(league.teams):
+        team.roster = [SimpleNamespace(playerId=idx * 10 + n, lineupSlot=slot)
+                       for n, slot in enumerate(("WR", "BE"))]
+
+    def version():
+        return espn.build_scoreboard_response(league, 10).scoreboard[0].lineup_version
+
+    original = version()
+    assert original
+    league.teams[0].roster.reverse()
+    league.espn_request.league_get.return_value["schedule"][0]["home"]["totalPointsLive"] = 131
+    assert version() == original
+    first, second = league.teams[1].roster
+    first.lineupSlot, second.lineupSlot = second.lineupSlot, first.lineupSlot
+    changed = version()
+    assert changed != original
+    league.teams[0].roster[0].playerId = 39
+    assert version() != changed
+    league.current_week = 11
+    assert version() is None
+
+
 def test_multiweek_matchups_use_requested_week_and_missing_is_not_zero():
     league = league_with_scores()
     league.settings.matchup_periods = {"5": [10, 11]}

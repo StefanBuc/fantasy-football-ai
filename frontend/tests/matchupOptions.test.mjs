@@ -1,6 +1,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { matchupOptions } from '../src/lib/matchupOptions.ts'
+import { lineupChanged, matchupOptions } from '../src/lib/matchupOptions.ts'
+
+test('matchup refresh needs a new lineup version for the displayed game', () => {
+  const game = { home_team_id: 1, away_team_id: 2, lineup_version: 'initial' }
+  const matchup = { scoreboard: [game] }
+  assert.equal(lineupChanged(matchup, { ...game, home_score: 12 }), false)
+  assert.equal(lineupChanged(matchup, { ...game, lineup_version: 'new' }), true)
+  assert.equal(lineupChanged(matchup, { ...game, lineup_version: null }), false)
+  assert.equal(lineupChanged(matchup, { ...game, away_team_id: 3, lineup_version: 'new' }), false)
+  assert.equal(lineupChanged({}, game), false)
+})
 
 const teams = [
   { team_id: 1, team_name: 'Team A', opponents_by_week: { 1: 2, 2: 3 } },

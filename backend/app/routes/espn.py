@@ -745,6 +745,14 @@ def matchup_weeks(league, period):
 def format_scoreboard(league, week, period, schedule, *, league_id=None, season=None, timeline_team_id=None):
     weeks = matchup_weeks(league, period)
     teams = {int(team.team_id): str(team.team_name) for team in league.teams}
+    # Compare the same roster snapshot that supplies the projections. Scores and
+    # roster ordering can change between polls without changing either lineup.
+    lineups = {}
+    if week == getattr(league, "current_week", None):
+        for team in league.teams:
+            roster = getattr(team, "roster", None)
+            if roster:
+                lineups[int(team.team_id)] = sorted((int(p.playerId), str(p.lineupSlot)) for p in roster)
     opponents: dict[int, int | None] = {}
     games = []
 
@@ -775,7 +783,12 @@ def format_scoreboard(league, week, period, schedule, *, league_id=None, season=
                 job = accuracy_jobs.job(season, f"espn:{league_id}", "timeline")
                 if job and job["week"] == week and job["state"] == "error":
                     retry_at = job["next_run_at"]
+        version = None
+        if home_id in lineups and away_id in lineups:
+            pair = [(team_id, lineups[team_id]) for team_id in (home_id, away_id)]
+            version = sha256(json.dumps(pair).encode()).hexdigest()[:24]
         games.append(ESPNScoreboardMatchup(
+            lineup_version=version,
             home_team_id=home_id, home_team_name=teams[home_id], home_score=score(home),
             away_team_id=away_id, away_team_name=teams[away_id], away_score=score(away),
             timeline=timeline, timeline_retry_at=retry_at,

@@ -1,4 +1,11 @@
-import type { ESPNTeamSummary } from '../types/api'
+import type { ESPNTeamSummary, MatchupResponse, ScoreboardMatchup } from '../types/api'
+
+export function lineupChanged(matchup: MatchupResponse, game: ScoreboardMatchup) {
+  const previous = matchup.scoreboard?.find((entry) =>
+    entry.home_team_id === game.home_team_id && entry.away_team_id === game.away_team_id)
+  return Boolean(game.lineup_version && previous?.lineup_version
+    && game.lineup_version !== previous.lineup_version)
+}
 
 type MatchupOption = {
   teamId: number

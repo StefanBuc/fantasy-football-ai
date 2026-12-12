@@ -8,7 +8,7 @@ import { useLiveScores } from '../lib/useLiveScores'
 import { useScoringPlays } from '../lib/useScoringPlays'
 import { matchupPlays } from '../lib/matchupPlays'
 import { currentRosterPoints, isMatchupStarter, liveWinChance, scoreDisplay, teamScoreDisplay } from '../lib/scoreDisplay'
-import { matchupOptions } from '../lib/matchupOptions'
+import { lineupChanged, matchupOptions } from '../lib/matchupOptions'
 
 import {
   getLocalMatchup,
@@ -276,6 +276,8 @@ export function MatchupView({
   const benchControls = matchup ? `matchup-bench-${matchup.away.team_id} matchup-bench-${matchup.home.team_id}` : ''
   const [error, setError] = useState<string | null>(null)
   const requestVersion = useRef(0)
+  const requestPending = useRef(false)
+  const lastPoll = useRef<ScoreboardResponse | null>(null)
   const [isRefreshingData, setIsRefreshingData] = useState(false)
   const [scoreboardState, setScoreboardState] = useState<{
     key: string; data: ScoreboardResponse | null; error: string | null
@@ -313,13 +315,16 @@ export function MatchupView({
     }
   }, [connectionMode, league.league_id, league.season, week, selectedTeamId, scoreboardKey])
 
-  const loadMatchup = useCallback(async (refresh = false) => {
+  const loadMatchup = useCallback(async (refresh = false, background = false) => {
     const version = ++requestVersion.current
+    requestPending.current = true
     const saved = refresh ? null : viewCache.read<MatchupResponse>(cacheKey)
-    if (!refresh) setMatchup(saved)
-    setIsRefreshingData(refresh)
-    setIsLoading(true)
-    setError(null)
+    if (!background) {
+      if (!refresh) setMatchup(saved)
+      setIsRefreshingData(refresh)
+      setIsLoading(true)
+      setError(null)
+    }
 
     try {
       const result = connectionMode === 'local'
@@ -335,16 +340,20 @@ export function MatchupView({
       if (refresh) viewCache.clear()
       viewCache.write(cacheKey, result)
       setMatchup(result)
+      setError(null)
     } catch (caughtError) {
       if (version !== requestVersion.current) return
-      if (!refresh && !saved) setMatchup(null)
+      if (!refresh && !saved && !background) setMatchup(null)
       setError(
         caughtError instanceof Error
           ? caughtError.message
           : 'The matchup could not be loaded.',
       )
     } finally {
-      if (version === requestVersion.current) setIsLoading(false)
+      if (version === requestVersion.current) {
+        requestPending.current = false
+        setIsLoading(false)
+      }
     }
   }, [cacheKey, connectionMode, league.league_id, league.season, selectedTeamId, week])
 
@@ -353,6 +362,7 @@ export function MatchupView({
     return () => {
       window.clearTimeout(timer)
       requestVersion.current += 1
+      requestPending.current = false
     }
   }, [loadMatchup])
 
@@ -362,6 +372,19 @@ export function MatchupView({
     ? currentScoreboard?.data?.scoreboard.find((entry) => entry.home_team_id === matchup?.home.team_id
       && entry.away_team_id === matchup?.away.team_id) : undefined
   const game = currentScoreboard?.error ? undefined : selectedGame
+  const poll = currentScoreboard?.data
+  useEffect(() => {
+    if (!poll || lastPoll.current === poll) return
+    lastPoll.current = poll
+    if (requestPending.current || document.hidden || !matchup || !game || matchup.week !== week
+      || matchup.league_id !== league.league_id || matchup.season !== league.season
+      || (game.home_team_id !== selectedTeamId && game.away_team_id !== selectedTeamId)) return
+    if (!lineupChanged(matchup, game)) return
+    const timer = window.setTimeout(() => {
+      if (!requestPending.current && !document.hidden) void loadMatchup(false, true)
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [poll, game, matchup, week, league.league_id, league.season, selectedTeamId, loadMatchup])
   const home = teamScoreDisplay(matchup?.home.players ?? [], live.scores, matchup?.starter_variances, game?.home_score)
   const away = teamScoreDisplay(matchup?.away.players ?? [], live.scores, matchup?.starter_variances, game?.away_score)
   const inPlay = home.started || away.started

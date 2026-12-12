@@ -274,6 +274,7 @@ class MatchupObservation(BaseModel):
 
 
 class ESPNScoreboardMatchup(BaseModel):
+    lineup_version: str | None = None
     home_team_id: int
     home_team_name: str
     home_score: float | None
