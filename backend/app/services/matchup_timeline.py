@@ -107,10 +107,10 @@ def prepare(db):
         ensure_matchup_column(db, "matchup_timeline", column, "REAL")
 
 
-def save_points(league_id, season, week, checked_at, points):
+def save_points(league_id, season, week, checked_at, points, *, store=prediction_history):
     bucket = int(checked_at.timestamp() // INTERVAL.total_seconds())
     saved = 0
-    with prediction_history.connect() as db:
+    with store.connect() as db:
         prepare(db)
         db.execute("BEGIN IMMEDIATE")
         for home, away, point, playing in points:
@@ -119,7 +119,7 @@ def save_points(league_id, season, week, checked_at, points):
                 previous = db.execute("""SELECT home_score,away_score,home_pct,away_pct,final,
                     home_projected_final,away_projected_final
                     FROM matchup_timeline WHERE league=? AND season=? AND week=? AND home=? AND away=?
-                    ORDER BY bucket DESC LIMIT 1""", key).fetchone()
+                    AND scoring_basis=? ORDER BY bucket DESC LIMIT 1""", (*key, LEAGUE_SCORING)).fetchone()
                 if previous and tuple(previous) == point:
                     continue
             saved += db.execute("""INSERT OR IGNORE INTO matchup_timeline

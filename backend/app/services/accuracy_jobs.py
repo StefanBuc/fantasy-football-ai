@@ -134,8 +134,15 @@ class AccuracyJobs:
 
     def recent_groups(self, now):
         with self.connect() as connection:
-            return [dict(row) for row in connection.execute("""SELECT scope,season,MIN(kickoff) AS kickoff
-                FROM predictions WHERE kickoff >= ? AND kickoff <= ? GROUP BY scope,season""",
+            # A matchup can have saved odds even if player capture missed the week.
+            sources = ["SELECT scope,season,kickoff FROM predictions"]
+            tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if "matchup_pregame" in tables:
+                sources.append("SELECT 'espn:' || league_id,season,cutoff FROM matchup_pregame")
+            if "matchup_timeline" in tables:
+                sources.append("SELECT 'espn:' || league,season,observed FROM matchup_timeline WHERE final=0")
+            return [dict(row) for row in connection.execute(f"""SELECT scope,season,MIN(kickoff) AS kickoff
+                FROM ({" UNION ALL ".join(sources)}) WHERE kickoff >= ? AND kickoff <= ? GROUP BY scope,season""",
                 ((now - timedelta(days=14)).isoformat(), (now - timedelta(hours=12)).isoformat()))]
 
     def status(self, season, scope):

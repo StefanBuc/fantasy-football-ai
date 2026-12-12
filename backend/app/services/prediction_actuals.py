@@ -12,15 +12,9 @@ from app.services.NFL_data import NFLData, WEEKLY_ROSTERS_URL
 from app.services.performance import logger
 from app.services.prediction_history import game_times, normalize_team, utc_now
 from app.services.special_teams_data import load_special_teams_weekly
-from app.services.nfl_schedule import load_schedules
+from app.services.nfl_schedule import load_schedules, next_morning
+from app.services.matchup_results import sync_matchup_finals
 from app.services.kicker_identity import kicker_name_ids, normalize_kicker_name
-
-
-def next_morning(kickoff):
-    kickoff = pd.Timestamp(kickoff)
-    eastern_date = kickoff.tz_convert("America/New_York").date() + timedelta(days=1)
-    morning = pd.Timestamp(f"{eastern_date} 08:00").tz_localize("America/New_York").tz_convert("UTC")
-    return max(kickoff + timedelta(hours=12), morning).to_pydatetime()
 
 
 def roster_inactivity(rosters, season):
@@ -158,25 +152,47 @@ class SeasonResults:
         self.data.load_player_ids()
         return kicker_name_ids(self.data.ids.rename(columns={"gsis_id": "player_id", "name": "player_name"}))
 
-    def league_scores(self, league_id, week, ids):
+    def league_client(self, league_id):
         from app.config.security import auth_enabled
         from app.services.account_store import accounts
         from app.services.accuracy_scheduler import current_local_config
-        from app.services.live_scores import LiveLeagueClient, fetch_fantasy_scores
+        from app.services.live_scores import LiveLeagueClient
 
         config = accounts.config_for_league(league_id, self.season) if auth_enabled() else current_local_config()
         if config and (config.league_id, config.season) != (league_id, self.season):
             config = None
-        client = LiveLeagueClient(league_id, self.season, config.espn_s2 if config else None,
-                                  config.swid if config else None)
-        return fetch_fantasy_scores(client, self.season, week, sorted(ids))
+        return LiveLeagueClient(league_id, self.season, config.espn_s2 if config else None,
+                                config.swid if config else None)
+
+    def league_scores(self, league_id, week, ids):
+        from app.services.live_scores import fetch_fantasy_scores
+        return fetch_fantasy_scores(self.league_client(league_id), self.season, week, sorted(ids))
+
+    def matchup_scores(self, league_id):
+        client = self.league_client(league_id)
+        response = requests.get(client.endpoint, params={"view": ["mSettings", "mMatchupScore"]},
+                                cookies=client.cookies, timeout=(3, 8))
+        response.raise_for_status()
+        return response.json()
 
 
 def sync_actuals(history, season, scope, automatic=False, source=None):
+    source = source or SeasonResults(season)
+    if not scope.startswith("espn:"):
+        return sync_player_actuals(history, season, scope, automatic, source)
+
+    # Each writes independently. Keep the player counters separate and let
+    # the shared sync job retry if either ESPN feed is unavailable.
+    try:
+        return sync_player_actuals(history, season, scope, automatic, source)
+    finally:
+        sync_matchup_finals(history, int(scope.split(":")[1]), season, source, utc_now(), automatic)
+
+
+def sync_player_actuals(history, season, scope, automatic, source):
     rows = history.rows(season, scope)
     if not rows:
         return {"updated_count": 0, "checked_count": 0}
-    source = source or SeasonResults(season)
     schedule = source.schedule
     now = utc_now()
     eligible = []
