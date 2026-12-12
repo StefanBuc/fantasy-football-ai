@@ -512,7 +512,9 @@ export function LeagueDashboard({
               </button>
             </div>
           </div>
-          {projection && <ProjectionFreshness generatedAt={projection.generated_at} />}
+          {projection && (projection.week < league.current_week
+            ? <p className="mt-3 text-xs text-slate-500">Week {projection.week} lineup from ESPN · Saved pregame forecasts only</p>
+            : <ProjectionFreshness generatedAt={projection.generated_at} />)}
           {projection && <LiveScoreNote data={live.data} error={live.error} />}
           {isLoading && (
             <p role="status" className="mt-3 text-sm text-slate-500">

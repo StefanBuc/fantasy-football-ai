@@ -4,6 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
+from fastapi import HTTPException
 
 from main import app
 from app.routes import espn
@@ -30,6 +31,30 @@ def test_scoreboard_uses_live_totals_not_zero_summary():
     assert result.scoreboard[0].home_score == 125.2
     assert result.scoreboard[0].away_score == 141.2
     assert league.espn_request.league_get.call_args.kwargs["params"]["scoringPeriodId"] == 10
+
+
+def test_historical_team_uses_weekly_box_not_current_roster_or_current_injury(monkeypatch):
+    league = league_with_scores()
+    league.settings.name = "Test"
+    league.current_week = 11
+    league.teams[0].roster = [SimpleNamespace(playerId=999)]
+    entry = {"lineupSlotId": 20, "playerPoolEntry": {"player": {
+        "id": 123, "fullName": "Prior QB", "eligibleSlots": [0], "proTeamId": 1, "injuryStatus": "OUT",
+        "stats": [{"seasonId": 2026, "statSourceId": 0, "scoringPeriodId": 10, "proTeamId": 2}]}}}
+    game = league.espn_request.league_get.return_value["schedule"][0]
+    game["home"]["rosterForCurrentScoringPeriod"] = {"entries": [entry]}
+    service = SimpleNamespace(data=SimpleNamespace(schedule=None))
+    result = espn.build_team_projection_response(league, 123, 2026, 1, 10, service)
+    player, = result.players
+    assert (player.espn_id, player.lineup_slot, player.team) == (123, "BE", "BUF")
+    assert player.injury_status is None and player.predicted_points is None
+    assert league.teams[0].roster[0].playerId == 999
+    saved = dict(league_espn_id=123, player_id="old", position="QB", team="BUF", opponent_team="MIA",
+                 kickoff="2026-11-15T18:00:00Z", predicted_points=13, league_points=13, projection_method="model")
+    monkeypatch.setattr(espn.prediction_history, "week_records", lambda *_: {1: saved})
+    assert espn.build_team_projection_response(league, 123, 2026, 1, 10, service).players[0].pregame_predicted_points == 13
+    with pytest.raises(HTTPException, match="no saved lineup"):
+        espn.build_team_projection_response(league, 123, 2026, 2, 10, service)
 
 
 def test_multiweek_matchups_use_requested_week_and_missing_is_not_zero():

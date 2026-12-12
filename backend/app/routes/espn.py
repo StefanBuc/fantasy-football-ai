@@ -49,7 +49,9 @@ from app.services.weekly_projection_service import (
     WeeklyProjectionService,
 )
 from app.services.projection_registry import projection_services
-from app.services.prediction_history import record_predictions
+from app.services.prediction_history import record_predictions, prediction_history, game_times
+from app.services.game_conditions import scheduled_conditions
+from espn_api.football.box_player import BoxPlayer
 from app.services.espn_benchmark import espn_benchmark
 from app.services.league_scoring import roster_scoring_fields
 from app.services.roster_tracking import roster_category
@@ -714,8 +716,7 @@ def build_league_connect_response(
     )
 
 
-def build_scoreboard_response(league, week: int, *, league_id=None, season=None, timeline_team_id=None) -> ESPNScoreboardResponse:
-    """Fetch weekly scores without loading NFL data or running any model."""
+def weekly_schedule(league, week):
     periods = getattr(league.settings, "matchup_periods", {})
     period = next((int(key) for key, weeks in periods.items() if week in weeks), week)
     data = league.espn_request.league_get(
@@ -724,6 +725,15 @@ def build_scoreboard_response(league, week: int, *, league_id=None, season=None,
             "schedule": {"filterMatchupPeriodIds": {"value": [period]}}
         })},
     )
+    if data.get("scoringPeriodId", week) != week:
+        raise HTTPException(502, f"ESPN returned a different scoring week for Week {week}.")
+    return period, [entry for entry in data.get("schedule", []) if entry.get("matchupPeriodId") == period]
+
+
+def build_scoreboard_response(league, week: int, *, league_id=None, season=None, timeline_team_id=None) -> ESPNScoreboardResponse:
+    """Fetch weekly scores without loading NFL data or running any model."""
+    periods = getattr(league.settings, "matchup_periods", {})
+    period, schedule = weekly_schedule(league, week)
     teams = {int(team.team_id): str(team.team_name) for team in league.teams}
     opponents: dict[int, int | None] = {}
     games = []
@@ -738,9 +748,7 @@ def build_scoreboard_response(league, week: int, *, league_id=None, season=None,
         live_total = side.get("totalPointsLive")
         return optional_number(live_total if live_total is not None else side.get("totalPoints"))
 
-    for entry in data.get("schedule", []):
-        if int(entry.get("matchupPeriodId", 0)) != period:
-            continue
+    for entry in schedule:
         home, away = entry.get("home", {}), entry.get("away", {})
         home_id, away_id = home.get("teamId"), away.get("teamId")
         if home_id in teams:
@@ -845,15 +853,19 @@ def build_matchup_response(
     if service is None:
         service = get_espn_projection_service(season)
 
-    home = build_team_projection_response(
-        league=league, league_id=league_id, season=season,
-        team_id=home_team_id, week=week, service=service,
-    )
-    away = build_team_projection_response(
-        league=league, league_id=league_id, season=season,
-        team_id=away_team_id, week=week, service=service,
-    )
-    chance = estimate_win_chance(home, away, service.player_df)
+    historical = week < getattr(league, "current_week", week)
+    if historical:
+        _, schedule = weekly_schedule(league, week)
+        home, away = (historical_team(league, league_id, season, side, week, service, schedule)
+                      for side in (home_team_id, away_team_id))
+    else:
+        home, away = (build_team_projection_response(
+            league=league, league_id=league_id, season=season, team_id=side, week=week, service=service,
+        ) for side in (home_team_id, away_team_id))
+    # Never estimate historical odds using information learned after kickoff.
+    chance = ({"home_win_pct": None, "away_win_pct": None,
+               "win_probability_note": "Historical odds use only saved pregame and live observations."}
+              if historical else estimate_win_chance(home, away, service.player_df))
     return ESPNMatchupResponse(
         opponents_by_team=opponents_by_team,
         scoreboard=scoreboard_response,
@@ -887,6 +899,53 @@ def cached_league_projection(league, league_id, season, week, service):
         normalize_team=normalize_espn_team))
 
 
+def historical_team(league, league_id, season, team_id, week, service, schedule):
+    """Use only the selected scoring period's lineup. Never mutate the shared ESPN league."""
+    team = find_league_team(league, team_id)
+    sides = [game[side] for game in schedule for side in ("home", "away")
+             if game.get(side, {}).get("teamId") == team_id]
+    entries = (sides[0].get("rosterForCurrentScoringPeriod") or {}).get("entries") if len(sides) == 1 else None
+    if not entries:
+        raise HTTPException(502, f"ESPN has no saved lineup for {team.team_name} in Week {week}.")
+    games = game_times(service.data.schedule, season, week)
+    saved = {row["league_espn_id"]: row for row in
+             prediction_history.week_records(season, week, f"espn:{league_id}").values()
+             if row.get("league_points") is not None}
+    players = []
+    for entry in entries:
+        # BoxPlayer prefers the team on the week's stat line for traded players.
+        player = BoxPlayer(entry, {}, {}, week, season)
+        row = saved.get(player.playerId)
+        club = player_pro_team(player)
+        position = player.position.replace("D/ST", "DST")
+        if row and row["position"] != position:
+            row = None
+        if row:
+            club = row["team"]
+        game = games.get(club)
+        bye = bool(games and club and not game and not row)
+        points = row["predicted_points"] if row else None
+        players.append(ESPNRosterProjectionResponse(
+            espn_id=player.playerId, player_id=row["player_id"] if row else None,
+            player_name=player.name, position=player.position, lineup_slot=player.lineupSlot,
+            team=club, opponent_team=game[0] if game else row["opponent_team"] if row else None,
+            kickoff_at=row["kickoff"] if row else game[1] if game else None,
+            game_context=scheduled_conditions(game[2]) if game else None, is_on_bye=bye,
+            status="projected" if row else "skipped", prediction_saved=bool(row),
+            predicted_points=points, pregame_predicted_points=points, base_predicted_points=None,
+            projection_method=row["projection_method"] if row else None,
+            history_games=None, injury_context_used=False, unavailable_teammates=0,
+            injury_status=None, availability="unknown", adjustment_reason=None,
+            reason=None if row or bye else "No league forecast was saved before kickoff.",
+            **{field: row.get(field) for field in ("floor_points", "ceiling_points", "range_note", "range_revision") if row},
+        ))
+    count = sum(p.prediction_saved for p in players)
+    return ESPNTeamProjectionResponse(
+        league_id=league_id, league_name=league.settings.name, season=season, week=week, roster_week=week,
+        team_id=team_id, team_name=team.team_name, generated_at=datetime.now(timezone.utc),
+        cache_hit=False, projected_count=count, skipped_count=len(players) - count, players=players)
+
+
 def build_team_projection_response(
     league,
     league_id: int,
@@ -895,6 +954,9 @@ def build_team_projection_response(
     week: int,
     service: WeeklyProjectionService | None = None,
 ) -> ESPNTeamProjectionResponse:
+    if week < getattr(league, "current_week", week):
+        return historical_team(league, league_id, season, team_id, week,
+                               service or get_espn_projection_service(season), weekly_schedule(league, week)[1])
     team = find_league_team(
         league=league,
         team_id=team_id,

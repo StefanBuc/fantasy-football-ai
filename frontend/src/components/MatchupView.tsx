@@ -548,7 +548,9 @@ export function MatchupView({
               <details>
                 <summary className="cursor-pointer font-semibold focus-visible:outline-emerald-500">Projection details and update times</summary>
                 <p className="mt-2">Projected finals combine ESPN points earned and the share of the AI forecast left on the game clock. D/ST blends the two because defensive bonuses can fall during play. Win chance uses each starter’s scoring variability and time remaining.</p>
-                <ProjectionFreshness generatedAt={matchup.home.generated_at} />
+                {week < league.current_week
+                  ? <p>Week {week} lineups from ESPN · Saved pregame forecasts only</p>
+                  : <ProjectionFreshness generatedAt={matchup.home.generated_at} />}
                 {!live.error && <LiveScoreNote data={live.data} error={null} />}
               </details>
             </div>
