@@ -428,6 +428,12 @@ export function MatchupView({
             <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-950">
               Week {week} matchup
             </h1>
+            {matchup?.week === week && matchup.matchup_weeks && matchup.matchup_weeks.length > 1 && (
+              <p className="mt-2 text-sm text-slate-500">
+                This matchup spans Weeks {matchup.matchup_weeks.join(' and ')}.
+                Scores, projections and win chances cover Week {week} only.
+              </p>
+            )}
           </div>
 
           <div className="grid min-w-0 grid-cols-2 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_7rem_auto] lg:w-3/5">

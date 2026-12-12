@@ -718,32 +718,42 @@ def build_league_connect_response(
 
 def weekly_schedule(league, week):
     periods = getattr(league.settings, "matchup_periods", {})
-    period = next((int(key) for key, weeks in periods.items() if week in weeks), week)
+    period = next((int(key) for key, weeks in periods.items() if week in map(int, weeks)), week)
     data = league.espn_request.league_get(
         params={"view": ["mMatchupScore", "mScoreboard"], "scoringPeriodId": week},
         headers={"x-fantasy-filter": json.dumps({
             "schedule": {"filterMatchupPeriodIds": {"value": [period]}}
         })},
     )
-    if data.get("scoringPeriodId", week) != week:
+    if str(data.get("scoringPeriodId", week)) != str(week):
         raise HTTPException(502, f"ESPN returned a different scoring week for Week {week}.")
     return period, [entry for entry in data.get("schedule", []) if entry.get("matchupPeriodId") == period]
 
 
 def build_scoreboard_response(league, week: int, *, league_id=None, season=None, timeline_team_id=None) -> ESPNScoreboardResponse:
     """Fetch weekly scores without loading NFL data or running any model."""
-    periods = getattr(league.settings, "matchup_periods", {})
     period, schedule = weekly_schedule(league, week)
+    return format_scoreboard(league, week, period, schedule, league_id=league_id, season=season,
+                             timeline_team_id=timeline_team_id)
+
+
+def matchup_weeks(league, period):
+    periods = getattr(league.settings, "matchup_periods", {})
+    return sorted(map(int, periods.get(str(period), periods.get(period, [period]))))
+
+
+def format_scoreboard(league, week, period, schedule, *, league_id=None, season=None, timeline_team_id=None):
+    weeks = matchup_weeks(league, period)
     teams = {int(team.team_id): str(team.team_name) for team in league.teams}
     opponents: dict[int, int | None] = {}
     games = []
 
     def score(side):
         # ESPN's summary total can stay zero while the live total is populated.
-        weekly = side.get("pointsByScoringPeriod", {}).get(str(week))
+        weekly = (side.get("pointsByScoringPeriod") or {}).get(str(week))
         if weekly is not None:
             return optional_number(weekly)
-        if len(periods.get(str(period), periods.get(period, [week]))) != 1:
+        if len(weeks) != 1:
             return None
         live_total = side.get("totalPointsLive")
         return optional_number(live_total if live_total is not None else side.get("totalPoints"))
@@ -796,66 +806,21 @@ def build_matchup_response(
     week: int,
     service: WeeklyProjectionService | None = None,
 ) -> ESPNMatchupResponse:
-    scoreboard = list(league.scoreboard(week))
-    opponents_by_team: dict[int, int | None] = {}
-    scoreboard_response: list[ESPNScoreboardMatchup] = []
-    for entry in scoreboard:
-        home_team = getattr(entry, "home_team", None)
-        away_team = getattr(entry, "away_team", None)
-        home_id = int(getattr(home_team, "team_id", home_team or 0))
-        away_id = int(getattr(away_team, "team_id", away_team or 0))
-        if home_id > 0:
-            opponents_by_team[home_id] = away_id if away_id > 0 and away_id != home_id else None
-        if away_id > 0:
-            opponents_by_team[away_id] = home_id if home_id > 0 and home_id != away_id else None
-        if home_id > 0 and away_id > 0 and home_id != away_id:
-            scoreboard_response.append(
-                ESPNScoreboardMatchup(
-                    home_team_id=home_id,
-                    home_team_name=str(
-                        getattr(home_team, "team_name", f"Team {home_id}")
-                    ),
-                    home_score=float(getattr(entry, "home_score", 0.0)),
-                    away_team_id=away_id,
-                    away_team_name=str(
-                        getattr(away_team, "team_name", f"Team {away_id}")
-                    ),
-                    away_score=float(getattr(entry, "away_score", 0.0)),
-                )
-            )
-    matchup = next(
-        (
-            matchup
-            for matchup in scoreboard
-            if team_id
-            in {
-                int(getattr(matchup.home_team, "team_id", matchup.home_team or 0)),
-                int(getattr(matchup.away_team, "team_id", matchup.away_team or 0)),
-            }
-        ),
-        None,
-    )
-
+    period, schedule = weekly_schedule(league, week)
+    board = format_scoreboard(league, week, period, schedule)
+    matchup = next((game for game in board.scoreboard
+                    if team_id in (game.home_team_id, game.away_team_id)), None)
     if matchup is None:
-        raise HTTPException(
-            status_code=404,
-            detail=(
-                f"No ESPN matchup was found for team "
-                f"{team_id} in week {week}."
-            ),
-        )
-
-    if opponents_by_team.get(team_id) is None:
-        raise HTTPException(status_code=404, detail=f"This team has no opponent in week {week}.")
-    home_team_id = int(matchup.home_team.team_id)
-    away_team_id = int(matchup.away_team.team_id)
+        if team_id in board.opponents_by_team:
+            raise HTTPException(404, f"This team has no opponent in week {week}.")
+        raise HTTPException(404, f"No ESPN matchup was found for team {team_id} in week {week}.")
+    home_team_id, away_team_id = matchup.home_team_id, matchup.away_team_id
 
     if service is None:
         service = get_espn_projection_service(season)
 
     historical = week < getattr(league, "current_week", week)
     if historical:
-        _, schedule = weekly_schedule(league, week)
         home, away = (historical_team(league, league_id, season, side, week, service, schedule)
                       for side in (home_team_id, away_team_id))
     else:
@@ -867,14 +832,15 @@ def build_matchup_response(
                "win_probability_note": "Historical odds use only saved pregame and live observations."}
               if historical else estimate_win_chance(home, away, service.player_df))
     return ESPNMatchupResponse(
-        opponents_by_team=opponents_by_team,
-        scoreboard=scoreboard_response,
+        opponents_by_team=board.opponents_by_team,
+        scoreboard=board.scoreboard,
+        matchup_weeks=matchup_weeks(league, period),
         league_id=league_id,
         league_name=str(league.settings.name),
         season=season,
         week=week,
-        home_score=float(matchup.home_score),
-        away_score=float(matchup.away_score),
+        home_score=matchup.home_score,
+        away_score=matchup.away_score,
         home=home,
         away=away,
         pregame_snapshot=matchup_snapshot(league_id, home, away, chance),

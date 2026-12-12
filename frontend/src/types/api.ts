@@ -131,6 +131,7 @@ export type ScoreboardResponse = {
 }
 
 export type MatchupResponse = {
+  matchup_weeks?: number[]
   timeline?: MatchupObservation[] | null
   opponents_by_team?: Record<string, number | null>
   scoreboard?: ScoreboardMatchup[]
@@ -143,8 +144,8 @@ export type MatchupResponse = {
   league_name: string
   season: number
   week: number
-  home_score: number
-  away_score: number
+  home_score: number | null
+  away_score: number | null
   home: TeamProjectionResponse
   away: TeamProjectionResponse
 }

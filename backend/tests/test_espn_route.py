@@ -58,10 +58,9 @@ def test_refresh_rebuilds_league_cache_and_updates_timestamp(monkeypatch, path):
 def test_matchup_refresh_reloads_once_for_both_teams(monkeypatch, path):
     league = make_private_league()
     league.teams.append(SimpleNamespace(team_id=2, team_name="Opponent", roster=[]))
-    league.scoreboard = lambda week: [SimpleNamespace(
-        home_team=league.teams[0], away_team=league.teams[1],
-        home_score=0, away_score=0,
-    )]
+    league.espn_request = SimpleNamespace(league_get=Mock(return_value={"schedule": [{
+        "matchupPeriodId": 1, "home": {"teamId": 1, "totalPoints": 0}, "away": {"teamId": 2, "totalPoints": 0}
+    }]}))
     fresh = FakeESPNProjectionService()
     fresh.generation = "refreshed_matchup"
     reload_mock = Mock(return_value=fresh)
@@ -573,18 +572,15 @@ def test_projection_keeps_unsupported_roster_players(
 def test_build_matchup_response_finds_team_opponent(
     monkeypatch,
 ):
-    home = SimpleNamespace(team_id=1)
-    away = SimpleNamespace(team_id=2)
     league = SimpleNamespace(
-        settings=SimpleNamespace(name="Test League"),
-        scoreboard=lambda week: [
-            SimpleNamespace(
-                home_team=home,
-                away_team=away,
-                home_score=101.5,
-                away_score=98.25,
-            )
-        ],
+        teams=[SimpleNamespace(team_id=i, team_name=f"Team {i}") for i in (1, 2, 3)],
+        settings=SimpleNamespace(name="Test League", matchup_periods={"3": [4, 3], "4": [5, 6]}),
+        espn_request=SimpleNamespace(league_get=Mock(return_value={"schedule": [
+            {"matchupPeriodId": 4, "home": {"teamId": 3}, "away": {"teamId": 2}},
+            {"matchupPeriodId": 3,
+             "home": {"teamId": 1, "totalPoints": 201.5, "pointsByScoringPeriod": {"3": 100, "4": 101.5}},
+             "away": {"teamId": 2, "totalPoints": 198.25, "pointsByScoringPeriod": {"3": 100, "4": 98.25}}},
+        ]})),
     )
 
     def fake_projection_response(
@@ -629,6 +625,8 @@ def test_build_matchup_response_finds_team_opponent(
     assert result.home.team_id == 1
     assert result.away.team_id == 2
     assert result.home_score == 101.5
+    assert result.matchup_weeks == [3, 4]
+    assert league.espn_request.league_get.call_count == 1
     assert result.away_score == 98.25
     assert result.opponents_by_team == {1: 2, 2: 1}
     assert len(result.scoreboard) == 1
@@ -832,7 +830,9 @@ def test_warmup_saves_matchup_before_either_team_opens_page(monkeypatch):
     first.schedule = [second]
     league.teams.append(second)
     league.free_agents = lambda **_: []
-    league.scoreboard = lambda week: [SimpleNamespace(home_team=second, away_team=first, home_score=0, away_score=0)]
+    league.espn_request = SimpleNamespace(league_get=Mock(return_value={"schedule": [{
+        "matchupPeriodId": 1, "home": {"teamId": 2, "totalPoints": 0}, "away": {"teamId": 1, "totalPoints": 0}
+    }]}))
     service = FakeESPNProjectionService()
     service.data.get_week_opponents = lambda **_: {"ATL": "BUF", "BUF": "ATL"}
     service.data.schedule = pd.DataFrame([{"season": 2024, "week": 1, "home_team": "ATL", "away_team": "BUF",

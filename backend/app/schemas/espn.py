@@ -301,6 +301,7 @@ class PregameMatchupSnapshot(BaseModel):
 
 
 class ESPNMatchupResponse(BaseModel):
+    matchup_weeks: list[int] = Field(default_factory=list)
     timeline: list[MatchupObservation] | None = None
     opponents_by_team: dict[int, int | None] = Field(default_factory=dict)
     scoreboard: list[ESPNScoreboardMatchup] = Field(default_factory=list)
@@ -313,8 +314,8 @@ class ESPNMatchupResponse(BaseModel):
     league_name: str
     season: int
     week: int
-    home_score: float
-    away_score: float
+    home_score: float | None
+    away_score: float | None
     home: ESPNTeamProjectionResponse
     away: ESPNTeamProjectionResponse
 
