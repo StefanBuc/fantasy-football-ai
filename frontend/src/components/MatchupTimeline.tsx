@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { snapshotGapMs, timelinePositions } from '../lib/matchupPlays'
 import type { MatchupObservation, MatchupResponse, ScoringPlay } from '../types/api'
 
 const timeLabel = (iso: string) => new Date(iso).toLocaleString(undefined, {
@@ -96,8 +97,8 @@ export function MatchupTimeline({ home, away, points: history, liveUpdate, finis
   const times = points.map(p => Date.parse(p.checked_at))
   const start = times[0]
   const end = times[times.length - 1]
-  const span = end - start
-  const x = (i: number) => span ? 6 + 588 * (times[i] - start) / span : 300
+  const positions = timelinePositions(times)
+  const x = (i: number) => 6 + 588 * positions[i]
   const y = (pct: number) => 106 - pct
   const startsSeries = (i: number) => i === 0 || points[i].scoring_basis !== points[i - 1].scoring_basis
   // A final tie has zero wins for both teams. Place it on the neutral line.
@@ -138,7 +139,7 @@ export function MatchupTimeline({ home, away, points: history, liveUpdate, finis
   const events = points.flatMap((p, i) => {
     const previous = points[i - 1]
     if (p.final && !previous?.final) return [{ i, label: 'Final score' }]
-    if (!previous || startsSeries(i) || times[i] - times[i - 1] > 15 * 60_000) return []
+    if (!previous || startsSeries(i) || times[i] - times[i - 1] > snapshotGapMs) return []
     const lead = Math.sign(p.home_score - p.away_score)
     const swing = p.home_pct - previous.home_pct
     if (lead !== Math.sign(previous.home_score - previous.away_score)) {
@@ -190,7 +191,7 @@ export function MatchupTimeline({ home, away, points: history, liveUpdate, finis
       </div>
     </div>
     <div className="ml-10 flex justify-between gap-3 text-xs text-slate-500"><span>{timeLabel(new Date(start).toISOString())}</span>
-      {span > 0 && <span>{timeLabel(new Date(end).toISOString())}</span>}</div>
+      {end > start && <span>{timeLabel(new Date(end).toISOString())}</span>}</div>
     {incompletePlays && <p className="ml-10 mt-2 text-xs text-slate-500">Some NFL scoring plays are temporarily unavailable.</p>}
     {started && !finished && !liveUpdate && <p className="ml-10 mt-2 text-xs text-slate-500">Showing saved odds while the latest scores and player forecasts are being checked.</p>}
     {events.length > 0 && <details className="mt-3 text-xs"><summary className="cursor-pointer font-bold">Key moments ({events.length})</summary>

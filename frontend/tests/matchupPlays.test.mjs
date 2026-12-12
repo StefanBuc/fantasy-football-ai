@@ -1,6 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { matchupPlays } from '../src/lib/matchupPlays.ts'
+import { matchupPlays, timelinePositions } from '../src/lib/matchupPlays.ts'
+
+test('overnight gaps leave the active timeline and its scoring plays spread out', () => {
+  const minutes = [...Array.from({ length: 39 }, (_, i) => i * 5), 1096]
+  const positions = timelinePositions(minutes.map(minute => minute * 60_000))
+  assert.equal(positions[0], 0)
+  assert.ok(positions[38] > 0.9)
+  assert.equal(positions.at(-1), 1)
+  assert.ok((positions[28] - positions[21]) * 300 > 36)
+  assert.deepEqual(timelinePositions([0, 60_000, 240_000]), [0, 0.25, 1])
+  assert.deepEqual(timelinePositions([0]), [0.5])
+})
 
 test('attribution follows the selected starters, including conversions and defensive TDs', () => {
   const kicker = { espn_id: 3, position: 'K', team: 'NE', player_name: 'Kicker' }

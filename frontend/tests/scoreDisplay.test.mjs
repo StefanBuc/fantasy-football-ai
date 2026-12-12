@@ -115,6 +115,7 @@ test('timeline bridges long recording gaps only when both snapshots use the same
     jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext,
   }}).outputText.replaceAll('react/jsx-runtime', pathToFileURL(require.resolve('react/jsx-runtime')).href)
     .replace("from 'react'", `from '${pathToFileURL(require.resolve('react')).href}'`)
+    .replace('../lib/matchupPlays', new URL('../src/lib/matchupPlays.ts', import.meta.url).href)
   const { MatchupTimeline } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
   const first = { checked_at: '2026-12-11T03:19:44Z', home_pct: 81.7, away_pct: 18.3, home_score: 16,
     away_score: 9, scoring_basis: 'espn_league_v1' }
@@ -125,6 +126,9 @@ test('timeline bridges long recording gaps only when both snapshots use the same
   const gap = render('2026-12-11T03:41:11Z')
   const play = { id: '1:2', at: '2026-12-11T03:25:00Z', kind: 'field-goal', team: 'NE', period: 3, clock: '7:04', description: 'Andy Borregales 47 Yd Field Goal' }
   const markers = render('2026-12-11T03:41:11Z', first.scoring_basis, undefined, [play])
+  const overnight = render('2026-12-11T03:41:11Z', first.scoring_basis,
+    { ...first, checked_at: '2026-12-11T19:36:00Z' }, [play, { ...play, id: '1:3', at: '2026-12-11T03:40:00Z' }])
+  assert.equal(overnight.match(/<button/g)?.length, 2)
   assert.ok(markers.includes('Andy Borregales 47 Yd Field Goal') && markers.includes('/scoring/field-goal.png') && markers.includes('Q3 7:04'))
   for (const [fields, expected] of [
     [{ kind: 'touchdown' }, '/scoring/touchdown.png'],
